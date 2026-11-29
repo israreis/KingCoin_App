@@ -226,6 +226,9 @@ $$;
 
 revoke all on function public.excluir_minha_conta() from public, anon;
 grant execute on function public.excluir_minha_conta() to authenticated;
+-- Só usuários autenticados podem gerar recorrências (por padrão o Postgres libera
+-- execute para `public`, o que deixava a função chamável por anônimo).
+revoke all on function public.gerar_recorrencias(date) from public, anon;
 grant execute on function public.gerar_recorrencias(date) to authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -306,13 +309,17 @@ values ('comprovantes', 'comprovantes', false)
 on conflict (id) do nothing;
 
 drop policy if exists "avatars: leitura pública"         on storage.objects;
+drop policy if exists "avatars: listar a própria pasta"  on storage.objects;
 drop policy if exists "avatars: enviar na própria pasta" on storage.objects;
 drop policy if exists "avatars: trocar na própria pasta" on storage.objects;
 drop policy if exists "avatars: apagar na própria pasta" on storage.objects;
 
-create policy "avatars: leitura pública"
-  on storage.objects for select
-  using (bucket_id = 'avatars');
+-- A exibição do avatar usa a URL pública do bucket (que não passa pelo RLS),
+-- então a policy de SELECT não precisa ser pública. Restringi-la ao dono impede
+-- que qualquer um liste o bucket pela API e enumere os UUIDs de todos os usuários.
+create policy "avatars: listar a própria pasta"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
 
 create policy "avatars: enviar na própria pasta"
   on storage.objects for insert to authenticated
