@@ -70,6 +70,9 @@ export default function Dashboard() {
   const desktop = useDesktop();
   // Altura do gráfico "Receitas x despesas": os outros gráficos usam a mesma.
   const [alturaGrafico, setAlturaGrafico] = useState(0);
+  // flex: 1 só no desktop, onde os gráficos dividem a linha. No celular (inclusive no
+  // navegador/PWA) ele faz a coluna encolher até altura zero e os gráficos se sobrepõem.
+  const coluna = desktop ? estilos.coluna : estilos.colunaCelular;
   const cartaoGrafico = desktop
     ? [estilos.coluna, { minHeight: alturaGrafico, justifyContent: 'center' as const }]
     : undefined;
@@ -162,10 +165,10 @@ export default function Dashboard() {
           </View>
 
           <Grade minimo={420} igualar>
-          <View style={estilos.coluna}>
+          <View style={coluna}>
           <Secao titulo="Receitas x despesas" />
-          <View style={estilos.coluna} onLayout={(e) => desktop && setAlturaGrafico(e.nativeEvent.layout.height)}>
-          <Cartao estilo={estilos.coluna}>
+          <View style={coluna} onLayout={(e) => desktop && setAlturaGrafico(e.nativeEvent.layout.height)}>
+          <Cartao estilo={desktop ? estilos.coluna : undefined}>
             <GraficoBarras
               labels={mensal.labels}
               receitas={mensal.receitas}
@@ -191,7 +194,7 @@ export default function Dashboard() {
           </View>
           </View>
 
-          <View style={estilos.coluna}>
+          <View style={coluna}>
           <Secao titulo="Evolução da carteira" />
           <Cartao estilo={cartaoGrafico}>
             <Text style={{ color: cores.suave, fontSize: 12 }}>Saldo acumulado nos últimos 6 meses</Text>
@@ -199,14 +202,14 @@ export default function Dashboard() {
           </Cartao>
           </View>
 
-          <View style={estilos.coluna}>
+          <View style={coluna}>
           <Secao titulo="Despesas por categoria" />
           <Cartao estilo={cartaoGrafico}>
             <GraficoRosca dados={dados.despesas} vazio="Nenhuma despesa neste mês." />
           </Cartao>
           </View>
 
-          <View style={estilos.coluna}>
+          <View style={coluna}>
           <Secao titulo="Receitas por categoria" />
           <Cartao estilo={cartaoGrafico}>
             <GraficoRosca dados={dados.receitas} vazio="Nenhuma receita neste mês." />
@@ -244,4 +247,5 @@ export default function Dashboard() {
 const estilos = StyleSheet.create({
   // No desktop os gráficos dividem a linha e esticam até a mesma altura.
   coluna: { flex: 1, gap: 14 },
+  colunaCelular: { gap: 14 },
 });
