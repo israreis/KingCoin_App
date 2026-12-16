@@ -21,7 +21,11 @@ export default function TabsLayout() {
     return (
       <Tabs
         tabBar={(props) => <DockAbas {...(props as unknown as PropsDockWeb)} />}
-        screenOptions={{ headerShown: false }}
+        screenOptions={{
+          headerShown: false,
+          // Sem isto o React Navigation pinta a tela de branco antes do conteúdo aparecer.
+          sceneStyle: { backgroundColor: cores.fundo },
+        }}
       >
         <Tabs.Screen name="index" options={{ title: 'Carteira' }} />
         <Tabs.Screen name="transacoes" options={{ title: 'Movimentações' }} />

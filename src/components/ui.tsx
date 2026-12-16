@@ -31,6 +31,7 @@ import { Children, useCallback, useState } from 'react';
 import { useBarraAbas } from '@/lib/barraAbas';
 import { LARGURA_CONTEUDO, useDesktop } from '@/lib/layout';
 import { useTema } from '@/lib/theme';
+import { LogoAnimado } from './LogoAnimado';
 import { LogoKingCoin } from './LogoKingCoin';
 import { EntradaTela } from './transicao';
 import { vidro } from './vidro';
@@ -670,11 +671,11 @@ export function Chips<T extends string | number>({
 
 // --- Estados ---------------------------------------------------------------
 
+/** Carregando dados de uma tela: o mesmo logo animado da abertura do app, menor. */
 export function Carregando() {
-  const { cores } = useTema();
   return (
     <View style={estilos.centro}>
-      <ActivityIndicator size="large" color={cores.primaria} />
+      <LogoAnimado largura={52} />
     </View>
   );
 }
@@ -778,7 +779,7 @@ const estilos = StyleSheet.create({
   chips: { flexDirection: 'row', gap: ESPACO_CHIPS },
   chipsMedida: { position: 'absolute', opacity: 0, flexDirection: 'row', gap: ESPACO_CHIPS, top: 0, left: 0 },
   chip: { borderWidth: 1, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
-  centro: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 },
+  centro: { alignItems: 'center', justifyContent: 'center', paddingVertical: 72 },
   vazio: { textAlign: 'center', paddingVertical: 20, fontSize: 14 },
   alerta: { borderWidth: 1, borderRadius: 12, padding: 12 },
   botaoIcone: { padding: 6, borderRadius: 999 },

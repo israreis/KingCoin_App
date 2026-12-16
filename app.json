@@ -70,11 +70,6 @@
       "expo-font"
     ],
     "extra": {
-      "router": {
-        "asyncRoutes": {
-          "web": true
-        }
-      },
       "eas": {
         "projectId": "b9592b8d-b119-400b-a0d4-46e7fe9dd8bb"
       }
