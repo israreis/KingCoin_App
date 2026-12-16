@@ -9,8 +9,8 @@ export type OrigemImagem = 'camera' | 'galeria';
 /** Abre a câmera ou a galeria e devolve o endereço local da imagem (ou null se cancelou). */
 export async function escolherComprovante(origem: OrigemImagem): Promise<string | null> {
   if (origem === 'galeria') {
-    // Explica o uso e pede o consentimento antes de abrir a galeria.
-    if (!(await pedirAcessoGaleria('comprovante'))) return null;
+    // Pede a permissão padrão do sistema antes de abrir a galeria.
+    if (!(await pedirAcessoGaleria())) return null;
   } else {
     const permissao = await ImagePicker.requestCameraPermissionsAsync();
     if (!permissao.granted) throw new Error('Permita o acesso à câmera para tirar a foto.');

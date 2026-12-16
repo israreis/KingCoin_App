@@ -680,9 +680,14 @@ export function Carregando() {
   );
 }
 
-export function Vazio({ texto }: { texto: string }) {
+/**
+ * Aviso de lista vazia. Por padrão aparece dentro de um cartão (igual aos do Dashboard);
+ * use `cartao={false}` quando ele já estiver dentro de um.
+ */
+export function Vazio({ texto, cartao = true }: { texto: string; cartao?: boolean }) {
   const { cores } = useTema();
-  return <Text style={[estilos.vazio, { color: cores.suave }]}>{texto}</Text>;
+  const aviso = <Text style={[estilos.vazio, { color: cores.suave }]}>{texto}</Text>;
+  return cartao ? <Cartao>{aviso}</Cartao> : aviso;
 }
 
 export function MensagemErro({ texto }: { texto: string }) {

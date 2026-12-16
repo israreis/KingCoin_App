@@ -293,26 +293,30 @@ create policy "recorrencias: acesso do dono"
 
 -- ---------------------------------------------------------------------------
 -- Storage
---   avatars:      fotos de perfil (público; cada usuário escreve só na própria pasta)
+--   avatars:      fotos de perfil (privado; só o dono lê e escreve, o app usa link assinado)
 --   comprovantes: fotos de comprovantes (privado; só o dono lê e escreve)
 -- ---------------------------------------------------------------------------
 
 insert into storage.buckets (id, name, public)
-values ('avatars', 'avatars', true)
+values ('avatars', 'avatars', false)
 on conflict (id) do nothing;
+
+-- Projetos criados antes: o bucket era público. Agora só o dono vê a própria foto.
+update storage.buckets set public = false where id = 'avatars';
 
 insert into storage.buckets (id, name, public)
 values ('comprovantes', 'comprovantes', false)
 on conflict (id) do nothing;
 
 drop policy if exists "avatars: leitura pública"         on storage.objects;
+drop policy if exists "avatars: ler a própria"           on storage.objects;
 drop policy if exists "avatars: enviar na própria pasta" on storage.objects;
 drop policy if exists "avatars: trocar na própria pasta" on storage.objects;
 drop policy if exists "avatars: apagar na própria pasta" on storage.objects;
 
-create policy "avatars: leitura pública"
-  on storage.objects for select
-  using (bucket_id = 'avatars');
+create policy "avatars: ler a própria"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
 
 create policy "avatars: enviar na própria pasta"
   on storage.objects for insert to authenticated

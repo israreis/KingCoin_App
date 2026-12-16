@@ -159,7 +159,7 @@ export default function Dashboard() {
                 </Text>
               </>
             ) : (
-              <Vazio texto="Sem movimentações neste mês para analisar." />
+              <Vazio texto="Sem movimentações neste mês para analisar." cartao={false} />
             )}
           </Cartao>
           </View>

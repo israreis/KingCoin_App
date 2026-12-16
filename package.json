@@ -68,7 +68,7 @@
       "/.expo/"
     ],
     "collectCoverageFrom": [
-      "src/lib/{format,periodos,saldos,senha,erros,offline,consentimento}.ts"
+      "src/lib/{format,periodos,saldos,senha,erros,offline,consentimento,fotos}.ts"
     ],
     "coverageThreshold": {
       "global": {

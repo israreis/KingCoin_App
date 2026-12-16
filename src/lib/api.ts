@@ -14,6 +14,7 @@ import type {
 } from '@/types';
 
 import { pedirAcessoGaleria } from './consentimento';
+import { caminhoDaFoto } from './fotos';
 import { ehErroDeRede, falhar } from './erros';
 import { hojeISO, moeda } from './format';
 import {
@@ -427,6 +428,17 @@ export function gerarRecorrenciasPorTras(): void {
 
 // --- Perfil ----------------------------------------------------------------
 
+/** Validade do link assinado da foto de perfil (o bucket é privado). */
+const VALIDADE_FOTO_SEGUNDOS = 60 * 60 * 24;
+
+/** Gera um link temporário para a foto (só o dono consegue: a regra do bucket confere a pasta). */
+async function linkDaFoto(valor: string | null): Promise<string | null> {
+  const caminho = caminhoDaFoto(valor);
+  if (!caminho) return null;
+  const { data } = await supabase.storage.from('avatars').createSignedUrl(caminho, VALIDADE_FOTO_SEGUNDOS);
+  return data?.signedUrl ?? null;
+}
+
 async function buscarPerfilServidor(userId: string): Promise<Perfil> {
   const { data, error } = await supabase
     .from('profiles')
@@ -434,7 +446,8 @@ async function buscarPerfilServidor(userId: string): Promise<Perfil> {
     .eq('id', userId)
     .maybeSingle();
   falhar(error);
-  return (data as Perfil | null) ?? { id: userId, nome: null, sobrenome: null, telefone: null, foto_url: null };
+  const perfil = (data as Perfil | null) ?? { id: userId, nome: null, sobrenome: null, telefone: null, foto_url: null };
+  return { ...perfil, foto_url: await linkDaFoto(perfil.foto_url) };
 }
 
 export async function buscarPerfil(userId: string): Promise<Perfil> {
@@ -454,9 +467,9 @@ async function salvarPerfilServidor(
     .catch(() => undefined);
 }
 
-/** Abre a galeria, envia a imagem escolhida e devolve a URL pública (ou null se cancelou). */
+/** Abre a galeria, envia a imagem para o bucket privado e devolve um link temporário (ou null se cancelou). */
 async function escolherEEnviarFotoServidor(userId: string): Promise<string | null> {
-  if (!(await pedirAcessoGaleria('perfil'))) return null;
+  if (!(await pedirAcessoGaleria())) return null;
 
   const resultado = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
@@ -469,21 +482,25 @@ async function escolherEEnviarFotoServidor(userId: string): Promise<string | nul
   const resposta = await fetch(resultado.assets[0].uri);
   const arquivo = await resposta.arrayBuffer();
 
-  const caminho = `${userId}/avatar.jpg`;
+  // Nome novo a cada troca: assim nenhum aparelho mostra a foto antiga guardada em cache.
+  const caminho = `${userId}/avatar-${Date.now()}.jpg`;
   const { error } = await supabase.storage
     .from('avatars')
     .upload(caminho, arquivo, { contentType: 'image/jpeg', upsert: true });
   falhar(error);
 
-  const { data } = supabase.storage.from('avatars').getPublicUrl(caminho);
-  const url = `${data.publicUrl}?v=${Date.now()}`;
-
+  // O banco guarda só o caminho; o link é gerado na hora de mostrar.
   const { error: erroPerfil } = await supabase
     .from('profiles')
-    .upsert({ id: userId, foto_url: url });
+    .upsert({ id: userId, foto_url: caminho });
   falhar(erroPerfil);
 
-  return url;
+  // Apaga as fotos anteriores (sem travar a troca se falhar).
+  const { data: antigas } = await supabase.storage.from('avatars').list(userId, { limit: 100 });
+  const remover = (antigas ?? []).map((a) => `${userId}/${a.name}`).filter((c) => c !== caminho);
+  if (remover.length > 0) await supabase.storage.from('avatars').remove(remover).catch(() => undefined);
+
+  return linkDaFoto(caminho);
 }
 
 // --- Conta -----------------------------------------------------------------
