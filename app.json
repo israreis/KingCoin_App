@@ -45,7 +45,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "O KingCoin precisa acessar suas fotos para definir a foto de perfil.",
+          "photosPermission": "O KingCoin acessa suas fotos só quando você escolhe uma foto de perfil ou de comprovante.",
           "cameraPermission": "O KingCoin usa a câmera para fotografar comprovantes."
         }
       ],

@@ -12,6 +12,7 @@ import { mostrarErro } from '@/lib/dialogos';
 import { mascararTelefone } from '@/lib/format';
 import { PREFERENCIAS_PADRAO, aplicarPreferencias, lerPreferencias } from '@/lib/notificacoes';
 import type { PreferenciasNotificacao } from '@/lib/notificacoes';
+import { esquecerConsentimentos } from '@/lib/consentimento';
 import { limparCache } from '@/lib/offline';
 import { supabase } from '@/lib/supabase';
 import { useTema } from '@/lib/theme';
@@ -82,6 +83,7 @@ export default function Conta() {
         style: 'destructive',
         onPress: async () => {
           await limparCache();
+          await esquecerConsentimentos();
           await supabase.auth.signOut();
         },
       },

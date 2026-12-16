@@ -13,6 +13,7 @@ import type {
   Tipo,
 } from '@/types';
 
+import { pedirAcessoGaleria } from './consentimento';
 import { ehErroDeRede, falhar } from './erros';
 import { hojeISO, moeda } from './format';
 import {
@@ -455,10 +456,7 @@ async function salvarPerfilServidor(
 
 /** Abre a galeria, envia a imagem escolhida e devolve a URL pública (ou null se cancelou). */
 async function escolherEEnviarFotoServidor(userId: string): Promise<string | null> {
-  const permissao = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permissao.granted) {
-    throw new Error('Permita o acesso às fotos para escolher uma imagem.');
-  }
+  if (!(await pedirAcessoGaleria('perfil'))) return null;
 
   const resultado = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],

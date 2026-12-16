@@ -6,6 +6,7 @@ import { Botao, BotoesFormulario, Campo, Cartao, MensagemErro, TelaFormulario } 
 import { excluirMinhaConta } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { mostrarErro } from '@/lib/dialogos';
+import { esquecerConsentimentos } from '@/lib/consentimento';
 import { limparCache } from '@/lib/offline';
 import { supabase } from '@/lib/supabase';
 import { COR_TIPO, useTema } from '@/lib/theme';
@@ -48,6 +49,7 @@ export default function ExcluirConta() {
     try {
       await excluirMinhaConta(usuario?.id ?? '');
       await limparCache();
+      await esquecerConsentimentos();
     } catch (e) {
       mostrarErro(e);
       setCarregando(false);

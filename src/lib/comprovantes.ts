@@ -1,5 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 
+import { pedirAcessoGaleria } from './consentimento';
 import { falhar } from './erros';
 import { supabase } from './supabase';
 
@@ -7,17 +8,12 @@ export type OrigemImagem = 'camera' | 'galeria';
 
 /** Abre a câmera ou a galeria e devolve o endereço local da imagem (ou null se cancelou). */
 export async function escolherComprovante(origem: OrigemImagem): Promise<string | null> {
-  const permissao =
-    origem === 'camera'
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-  if (!permissao.granted) {
-    throw new Error(
-      origem === 'camera'
-        ? 'Permita o acesso à câmera para tirar a foto.'
-        : 'Permita o acesso às fotos para escolher uma imagem.',
-    );
+  if (origem === 'galeria') {
+    // Explica o uso e pede o consentimento antes de abrir a galeria.
+    if (!(await pedirAcessoGaleria('comprovante'))) return null;
+  } else {
+    const permissao = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permissao.granted) throw new Error('Permita o acesso à câmera para tirar a foto.');
   }
 
   const opcoes: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.6 };
