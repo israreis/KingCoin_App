@@ -15,9 +15,32 @@ import type {
 
 import { ehErroDeRede, falhar } from './erros';
 import { hojeISO, moeda } from './format';
-import { adicionarPendencia, comCache, lerPendencias, lerSessaoSalva, sincronizarPendencias } from './offline';
+import {
+  adicionarPendencia,
+  cacheMudou,
+  comCacheRapido,
+  invalidarCache,
+  lerPendencias,
+  lerSessaoSalva,
+  sincronizarPendencias,
+} from './offline';
 import { calcularPeriodo } from './periodos';
 import { supabase } from './supabase';
+
+/**
+ * Depois de qualquer escrita (dando certo ou não), as cópias em cache ficam antigas:
+ * a próxima leitura mostra o que tem e já busca a versão nova.
+ */
+function comInvalidacao<A extends unknown[], R>(escrever: (...args: A) => Promise<R>) {
+  return async (...args: A): Promise<R> => {
+    invalidarCache();
+    try {
+      return await escrever(...args);
+    } finally {
+      invalidarCache();
+    }
+  };
+}
 
 const CAMPOS_CATEGORIA = 'id, nome, tipo, user_id';
 const CAMPOS_MOVIMENTACAO = `id, data, valor, descricao, categoria_id, comprovante_path, categorias(${CAMPOS_CATEGORIA})`;
@@ -54,21 +77,21 @@ async function buscarCategoriasServidor(): Promise<Categoria[]> {
 }
 
 export async function listarCategorias(): Promise<Categoria[]> {
-  return comCache(await chaveCache('categorias'), buscarCategoriasServidor);
+  return comCacheRapido(await chaveCache('categorias'), buscarCategoriasServidor);
 }
 
-export async function criarCategoria(nome: string, tipo: Tipo): Promise<void> {
+async function criarCategoriaServidor(nome: string, tipo: Tipo): Promise<void> {
   const userId = await usuarioAtual();
   const { error } = await supabase.from('categorias').insert({ nome, tipo, user_id: userId });
   falhar(error);
 }
 
-export async function renomearCategoria(id: number, nome: string): Promise<void> {
+async function renomearCategoriaServidor(id: number, nome: string): Promise<void> {
   const { error } = await supabase.from('categorias').update({ nome }).eq('id', id);
   falhar(error);
 }
 
-export async function excluirCategoria(id: number): Promise<void> {
+async function excluirCategoriaServidor(id: number): Promise<void> {
   const { error } = await supabase.from('categorias').delete().eq('id', id);
   falhar(error);
 }
@@ -138,7 +161,7 @@ export async function listarMovimentacoes(
 ): Promise<Movimentacao[]> {
   await sincronizar();
   const nome = `movs:${filtro.inicio ?? ''}:${filtro.fim ?? ''}:${filtro.limite ?? ''}`;
-  const lista = await comCache(await chaveCache(nome), () => buscarMovimentacoesServidor(filtro));
+  const lista = await comCacheRapido(await chaveCache(nome), () => buscarMovimentacoesServidor(filtro));
   return mesclarPendencias(lista, filtro);
 }
 
@@ -162,7 +185,7 @@ async function inserirMovimentacao(dados: NovaMovimentacao): Promise<void> {
 }
 
 /** Sem internet, guarda no aparelho e envia depois (`pendente: true`). */
-export async function criarMovimentacao(dados: NovaMovimentacao): Promise<{ pendente: boolean }> {
+async function criarMovimentacaoServidor(dados: NovaMovimentacao): Promise<{ pendente: boolean }> {
   try {
     await inserirMovimentacao(dados);
     return { pendente: false };
@@ -173,12 +196,12 @@ export async function criarMovimentacao(dados: NovaMovimentacao): Promise<{ pend
   }
 }
 
-export async function editarMovimentacao(id: number, dados: NovaMovimentacao): Promise<void> {
+async function editarMovimentacaoServidor(id: number, dados: NovaMovimentacao): Promise<void> {
   const { error } = await supabase.from('movimentacoes').update(dados).eq('id', id);
   falhar(error);
 }
 
-export async function excluirMovimentacao(id: number): Promise<void> {
+async function excluirMovimentacaoServidor(id: number): Promise<void> {
   // Apaga também o comprovante anexado, se houver (sem travar a exclusão se falhar).
   const { data } = await supabase
     .from('movimentacoes')
@@ -207,7 +230,7 @@ async function buscarMetasServidor(): Promise<Meta[]> {
 }
 
 export async function listarMetas(): Promise<Meta[]> {
-  return comCache(await chaveCache('metas'), buscarMetasServidor);
+  return comCacheRapido(await chaveCache('metas'), buscarMetasServidor);
 }
 
 export async function buscarMeta(id: number): Promise<Meta> {
@@ -220,23 +243,23 @@ export async function buscarMeta(id: number): Promise<Meta> {
   return data as Meta;
 }
 
-export async function criarMeta(dados: NovaMeta): Promise<void> {
+async function criarMetaServidor(dados: NovaMeta): Promise<void> {
   const { error } = await supabase.from('metas').insert(dados);
   falhar(error);
 }
 
-export async function editarMeta(id: number, dados: NovaMeta): Promise<void> {
+async function editarMetaServidor(id: number, dados: NovaMeta): Promise<void> {
   const { error } = await supabase.from('metas').update(dados).eq('id', id);
   falhar(error);
 }
 
-export async function excluirMeta(id: number): Promise<void> {
+async function excluirMetaServidor(id: number): Promise<void> {
   const { error } = await supabase.from('metas').delete().eq('id', id);
   falhar(error);
 }
 
 /** Soma `valor` ao que já foi guardado na meta. */
-export async function aportarMeta(
+async function aportarMetaServidor(
   id: number,
   valor: number,
 ): Promise<{ meta: Meta; antes: number; depois: number }> {
@@ -260,7 +283,7 @@ async function buscarOrcamentosServidor(): Promise<Orcamento[]> {
 }
 
 export async function listarOrcamentos(): Promise<Orcamento[]> {
-  return comCache(await chaveCache('orcamentos'), buscarOrcamentosServidor);
+  return comCacheRapido(await chaveCache('orcamentos'), buscarOrcamentosServidor);
 }
 
 export async function buscarOrcamento(id: number): Promise<Orcamento> {
@@ -273,14 +296,14 @@ export async function buscarOrcamento(id: number): Promise<Orcamento> {
   return data as unknown as Orcamento;
 }
 
-export async function criarOrcamento(categoriaId: number, valorLimite: number): Promise<void> {
+async function criarOrcamentoServidor(categoriaId: number, valorLimite: number): Promise<void> {
   const { error } = await supabase
     .from('orcamentos')
     .insert({ categoria_id: categoriaId, valor_limite: valorLimite });
   falhar(error);
 }
 
-export async function editarOrcamento(id: number, valorLimite: number): Promise<void> {
+async function editarOrcamentoServidor(id: number, valorLimite: number): Promise<void> {
   const { error } = await supabase
     .from('orcamentos')
     .update({ valor_limite: valorLimite })
@@ -288,7 +311,7 @@ export async function editarOrcamento(id: number, valorLimite: number): Promise<
   falhar(error);
 }
 
-export async function excluirOrcamento(id: number): Promise<void> {
+async function excluirOrcamentoServidor(id: number): Promise<void> {
   const { error } = await supabase.from('orcamentos').delete().eq('id', id);
   falhar(error);
 }
@@ -348,7 +371,7 @@ async function buscarRecorrenciasServidor(): Promise<Recorrencia[]> {
 }
 
 export async function listarRecorrencias(): Promise<Recorrencia[]> {
-  return comCache(await chaveCache('recorrencias'), buscarRecorrenciasServidor);
+  return comCacheRapido(await chaveCache('recorrencias'), buscarRecorrenciasServidor);
 }
 
 export async function buscarRecorrencia(id: number): Promise<Recorrencia> {
@@ -361,17 +384,17 @@ export async function buscarRecorrencia(id: number): Promise<Recorrencia> {
   return data as unknown as Recorrencia;
 }
 
-export async function criarRecorrencia(dados: NovaRecorrencia): Promise<void> {
+async function criarRecorrenciaServidor(dados: NovaRecorrencia): Promise<void> {
   const { error } = await supabase.from('recorrencias').insert({ inicio: hojeISO(), ...dados });
   falhar(error);
 }
 
-export async function editarRecorrencia(id: number, dados: NovaRecorrencia): Promise<void> {
+async function editarRecorrenciaServidor(id: number, dados: NovaRecorrencia): Promise<void> {
   const { error } = await supabase.from('recorrencias').update(dados).eq('id', id);
   falhar(error);
 }
 
-export async function excluirRecorrencia(id: number): Promise<void> {
+async function excluirRecorrenciaServidor(id: number): Promise<void> {
   const { error } = await supabase.from('recorrencias').delete().eq('id', id);
   falhar(error);
 }
@@ -381,6 +404,24 @@ export async function gerarRecorrencias(): Promise<number> {
   const { data, error } = await supabase.rpc('gerar_recorrencias', { p_hoje: hojeISO() });
   falhar(error);
   return typeof data === 'number' ? data : 0;
+}
+
+let ultimaGeracao = 0;
+
+/**
+ * Lança as recorrências vencidas em segundo plano (no máximo a cada 5 minutos), sem
+ * atrasar a abertura da tela. Se criar movimentações, as telas abertas se atualizam.
+ */
+export function gerarRecorrenciasPorTras(): void {
+  if (Date.now() - ultimaGeracao < 5 * 60_000) return;
+  ultimaGeracao = Date.now();
+  gerarRecorrencias()
+    .then((criadas) => {
+      if (criadas > 0) cacheMudou();
+    })
+    .catch(() => {
+      ultimaGeracao = 0; // tenta de novo na próxima abertura
+    });
 }
 
 // --- Perfil ----------------------------------------------------------------
@@ -396,10 +437,10 @@ async function buscarPerfilServidor(userId: string): Promise<Perfil> {
 }
 
 export async function buscarPerfil(userId: string): Promise<Perfil> {
-  return comCache(await chaveCache('perfil'), () => buscarPerfilServidor(userId));
+  return comCacheRapido(await chaveCache('perfil'), () => buscarPerfilServidor(userId));
 }
 
-export async function salvarPerfil(
+async function salvarPerfilServidor(
   userId: string,
   dados: { nome: string; sobrenome: string; telefone: string },
 ): Promise<void> {
@@ -413,7 +454,7 @@ export async function salvarPerfil(
 }
 
 /** Abre a galeria, envia a imagem escolhida e devolve a URL pública (ou null se cancelou). */
-export async function escolherEEnviarFoto(userId: string): Promise<string | null> {
+async function escolherEEnviarFotoServidor(userId: string): Promise<string | null> {
   const permissao = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permissao.granted) {
     throw new Error('Permita o acesso às fotos para escolher uma imagem.');
@@ -450,7 +491,7 @@ export async function escolherEEnviarFoto(userId: string): Promise<string | null
 // --- Conta -----------------------------------------------------------------
 
 /** Apaga arquivos, dados e o próprio usuário. Ação definitiva. */
-export async function excluirMinhaConta(userId: string): Promise<void> {
+async function excluirMinhaContaServidor(userId: string): Promise<void> {
   for (const bucket of ['avatars', 'comprovantes']) {
     const { data } = await supabase.storage.from(bucket).list(userId, { limit: 1000 });
     if (data && data.length > 0) {
@@ -464,3 +505,25 @@ export async function excluirMinhaConta(userId: string): Promise<void> {
   // A conta já não existe: apenas limpa a sessão local.
   await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
 }
+
+// --- Escritas (limpam o cache) ---------------------------------------------
+
+export const criarCategoria = comInvalidacao(criarCategoriaServidor);
+export const renomearCategoria = comInvalidacao(renomearCategoriaServidor);
+export const excluirCategoria = comInvalidacao(excluirCategoriaServidor);
+export const criarMovimentacao = comInvalidacao(criarMovimentacaoServidor);
+export const editarMovimentacao = comInvalidacao(editarMovimentacaoServidor);
+export const excluirMovimentacao = comInvalidacao(excluirMovimentacaoServidor);
+export const criarMeta = comInvalidacao(criarMetaServidor);
+export const editarMeta = comInvalidacao(editarMetaServidor);
+export const excluirMeta = comInvalidacao(excluirMetaServidor);
+export const aportarMeta = comInvalidacao(aportarMetaServidor);
+export const criarOrcamento = comInvalidacao(criarOrcamentoServidor);
+export const editarOrcamento = comInvalidacao(editarOrcamentoServidor);
+export const excluirOrcamento = comInvalidacao(excluirOrcamentoServidor);
+export const criarRecorrencia = comInvalidacao(criarRecorrenciaServidor);
+export const editarRecorrencia = comInvalidacao(editarRecorrenciaServidor);
+export const excluirRecorrencia = comInvalidacao(excluirRecorrenciaServidor);
+export const salvarPerfil = comInvalidacao(salvarPerfilServidor);
+export const escolherEEnviarFoto = comInvalidacao(escolherEEnviarFotoServidor);
+export const excluirMinhaConta = comInvalidacao(excluirMinhaContaServidor);

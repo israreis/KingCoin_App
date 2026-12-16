@@ -8,7 +8,7 @@ import { TransacaoDeslizavel } from '@/components/TransacaoItem';
 import { Botao, Cartao, Carregando, Chips, Grade, MensagemErro, Secao, Tela, Vazio } from '@/components/ui';
 import {
   excluirMovimentacao,
-  gerarRecorrencias,
+  gerarRecorrenciasPorTras,
   listarMetas,
   listarMovimentacoes,
   listarOrcamentos,
@@ -56,8 +56,8 @@ export default function Carteira() {
   const [periodo, setPeriodo] = useState<PeriodoId>(PERIODO_PADRAO);
 
   const { dados, carregando, atualizando, erro, atualizar } = useDados(async () => {
-    // Lança as movimentações recorrentes vencidas antes de carregar os números.
-    await gerarRecorrencias().catch(() => 0);
+    // Lança as recorrências vencidas por trás; se criar algo, a tela se atualiza sozinha.
+    gerarRecorrenciasPorTras();
 
     const atual = calcularPeriodo(periodo);
     const anterior = calcularPeriodo(periodoAnterior(periodo));

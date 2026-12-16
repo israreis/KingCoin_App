@@ -3,7 +3,13 @@ import { act, renderHook } from '@testing-library/react-native';
 
 import {
   adicionarPendencia,
+  assinarAtualizacoes,
+  cacheMudou,
   comCache,
+  comCacheRapido,
+  invalidarCache,
+  semCopias,
+  TEMPO_FRESCO_MS,
   definirOffline,
   lerPendencias,
   lerSessaoSalva,
@@ -21,8 +27,13 @@ function nova(valor: number): NovaMovimentacao {
 }
 
 beforeEach(async () => {
+  await limparCache();
   await AsyncStorage.clear();
   definirOffline(false);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 describe('comCache', () => {
@@ -80,6 +91,106 @@ describe('comCache', () => {
         throw erroDeRede();
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe('comCacheRapido (mostra o salvo e atualiza por trás)', () => {
+  it('sem cópia espera o servidor; logo depois usa a memória sem perguntar de novo', async () => {
+    const buscar = jest.fn(async () => ['servidor']);
+    expect(await comCacheRapido('rapido', buscar)).toEqual(['servidor']);
+    expect(await comCacheRapido('rapido', buscar)).toEqual(['servidor']);
+    expect(buscar).toHaveBeenCalledTimes(1);
+  });
+
+  it('pedidos ao mesmo tempo sem cópia vão ao servidor uma vez só', async () => {
+    const buscar = jest.fn(async () => 1);
+    const [a, b] = await Promise.all([comCacheRapido('junto', buscar), comCacheRapido('junto', buscar)]);
+    expect([a, b]).toEqual([1, 1]);
+    expect(buscar).toHaveBeenCalledTimes(1);
+  });
+
+  it('cópia do aparelho aparece na hora e a versão nova chega por trás com aviso', async () => {
+    await AsyncStorage.setItem('kingcoin:cache:aparelho', JSON.stringify(['antigo']));
+    const aviso = jest.fn();
+    const sair = assinarAtualizacoes(aviso);
+
+    const buscar = jest.fn(async () => ['novo']);
+    expect(await comCacheRapido('aparelho', buscar)).toEqual(['antigo']);
+    await esperar();
+    await esperar();
+
+    expect(buscar).toHaveBeenCalledTimes(1);
+    expect(aviso).toHaveBeenCalledTimes(1);
+    expect(await comCacheRapido('aparelho', buscar)).toEqual(['novo']);
+    sair();
+  });
+
+  it('não avisa quando o servidor devolve o mesmo que a cópia', async () => {
+    await AsyncStorage.setItem('kingcoin:cache:igual', JSON.stringify({ a: 1 }));
+    const aviso = jest.fn();
+    const sair = assinarAtualizacoes(aviso);
+    await comCacheRapido('igual', async () => ({ a: 1 }));
+    await esperar();
+    await esperar();
+    expect(aviso).not.toHaveBeenCalled();
+    sair();
+  });
+
+  it('depois do tempo de validade, mostra a cópia e atualiza por trás', async () => {
+    const agora = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    await comCacheRapido('validade', async () => 'v1');
+    agora.mockReturnValue(1_000_000 + TEMPO_FRESCO_MS + 1);
+
+    const buscar = jest.fn(async () => 'v2');
+    expect(await comCacheRapido('validade', buscar)).toBe('v1');
+    await esperar();
+    expect(buscar).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidarCache faz a próxima leitura buscar de novo (mostrando a cópia enquanto isso)', async () => {
+    await comCacheRapido('mudou', async () => 'antes');
+    invalidarCache();
+    const buscar = jest.fn(async () => 'depois');
+    expect(await comCacheRapido('mudou', buscar)).toBe('antes');
+    await esperar();
+    expect(buscar).toHaveBeenCalledTimes(1);
+    expect(await comCacheRapido('mudou', buscar)).toBe('depois');
+  });
+
+  it('falha por trás mantém a cópia sem quebrar', async () => {
+    await AsyncStorage.setItem('kingcoin:cache:falha', JSON.stringify('guardado'));
+    const buscar = jest.fn(async () => {
+      throw new Error('permission denied');
+    });
+    expect(await comCacheRapido('falha', buscar)).toBe('guardado');
+    await esperar();
+    await esperar();
+    expect(await comCacheRapido('falha', buscar)).toBe('guardado');
+  });
+
+  it('semCopias sempre vai ao servidor', async () => {
+    await comCacheRapido('forcar', async () => 'cache');
+    const buscar = jest.fn(async () => 'servidor');
+    expect(await semCopias(() => comCacheRapido('forcar', buscar))).toBe('servidor');
+    expect(buscar).toHaveBeenCalledTimes(1);
+    // depois volta a usar a memória
+    expect(await comCacheRapido('forcar', buscar)).toBe('servidor');
+    expect(buscar).toHaveBeenCalledTimes(1);
+  });
+
+  it('cacheMudou avisa quem assina e para de avisar quem saiu', () => {
+    const aviso = jest.fn();
+    const sair = assinarAtualizacoes(aviso);
+    cacheMudou();
+    sair();
+    cacheMudou();
+    expect(aviso).toHaveBeenCalledTimes(1);
+  });
+
+  it('limparCache esquece a memória (outra conta não vê os dados)', async () => {
+    await comCacheRapido('conta', async () => 'da conta A');
+    await limparCache();
+    expect(await comCacheRapido('conta', async () => 'da conta B')).toBe('da conta B');
   });
 });
 

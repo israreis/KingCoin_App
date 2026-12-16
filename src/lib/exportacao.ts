@@ -2,7 +2,6 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
-import * as XLSX from 'xlsx';
 
 import type { Movimentacao } from '@/types';
 
@@ -206,6 +205,8 @@ export async function exportarExcel({ movimentacoes, inicio, fim, usuario }: Par
     ['Saldo', '', '', '', totais.receitas - totais.despesas],
   ];
 
+  // A biblioteca de Excel é grande: só é baixada quando alguém exporta.
+  const XLSX = await import('xlsx');
   const planilha = XLSX.utils.aoa_to_sheet(linhas);
   planilha['!cols'] = [{ wch: 12 }, { wch: 34 }, { wch: 20 }, { wch: 12 }, { wch: 14 }];
 
