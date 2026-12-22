@@ -161,6 +161,26 @@ export async function comCacheRapido<T>(chave: string, buscar: () => Promise<T>)
   return revalidar(chave, buscar);
 }
 
+/**
+ * Guarda no aparelho algo que vale por um tempo certo (ex.: link assinado) e o reutiliza até vencer.
+ * Some junto com as outras cópias ao sair da conta. `null` não é guardado.
+ */
+export async function comValidade<T>(
+  chave: string,
+  validadeMs: number,
+  buscar: () => Promise<T | null>,
+): Promise<T | null> {
+  const salvo = await lerJson<{ dados: T; ate: number }>(PREFIXO + chave);
+  if (salvo && salvo.ate > Date.now()) return salvo.dados;
+  const inicio = geracao;
+  const ate = Date.now() + validadeMs;
+  const dados = await buscar();
+  if (dados !== null && inicio === geracao) {
+    AsyncStorage.setItem(PREFIXO + chave, JSON.stringify({ dados, ate })).catch(() => undefined);
+  }
+  return dados;
+}
+
 async function apagarChaves(filtro: (chave: string) => boolean): Promise<void> {
   try {
     const chaves = await AsyncStorage.getAllKeys();

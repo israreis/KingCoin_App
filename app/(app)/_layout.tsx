@@ -1,8 +1,10 @@
 import { Stack, usePathname } from 'expo-router';
+import { useEffect } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DockWeb, abaDoCaminho } from '@/components/DockWeb';
+import { buscarPerfil } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { BarraAbasProvider } from '@/lib/barraAbas';
 import { TelaBloqueio, TelaCoberta, useBiometria } from '@/lib/biometria';
@@ -17,6 +19,12 @@ export default function AppLayout() {
   const insets = useSafeAreaInsets();
   // Na web a barra de navegação também aparece nas telas abertas por cima das abas.
   const abaAtiva = abaDoCaminho(usePathname());
+
+  // Carrega o perfil e a foto ao entrar no app, para a aba Perfil abrir pronta.
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (userId) buscarPerfil(userId).catch(() => undefined);
+  }, [userId]);
 
   if (!session) return null;
 

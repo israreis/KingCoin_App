@@ -1,4 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'react-native';
 
 import type {
   Categoria,
@@ -21,6 +22,7 @@ import {
   adicionarPendencia,
   cacheMudou,
   comCacheRapido,
+  comValidade,
   invalidarCache,
   lerPendencias,
   lerSessaoSalva,
@@ -454,14 +456,24 @@ export function gerarRecorrenciasPorTras(): void {
 // --- Perfil ----------------------------------------------------------------
 
 /** Validade do link assinado da foto de perfil (o bucket é privado). */
-const VALIDADE_FOTO_SEGUNDOS = 60 * 60 * 24;
+const VALIDADE_FOTO_SEGUNDOS = 60 * 60 * 24 * 7;
+/** Troca o link um dia antes de vencer. */
+const REUSO_FOTO_MS = (VALIDADE_FOTO_SEGUNDOS - 60 * 60 * 24) * 1000;
 
-/** Gera um link temporário para a foto (só o dono consegue: a regra do bucket confere a pasta). */
+/**
+ * Link temporário para a foto (só o dono consegue: a regra do bucket confere a pasta).
+ * O mesmo link é reutilizado: a imagem fica em cache pelo endereço, e um link novo a baixaria de novo.
+ */
 async function linkDaFoto(valor: string | null): Promise<string | null> {
   const caminho = caminhoDaFoto(valor);
   if (!caminho) return null;
-  const { data } = await supabase.storage.from('avatars').createSignedUrl(caminho, VALIDADE_FOTO_SEGUNDOS);
-  return data?.signedUrl ?? null;
+  const link = await comValidade(`foto:${caminho}`, REUSO_FOTO_MS, async () => {
+    const { data } = await supabase.storage.from('avatars').createSignedUrl(caminho, VALIDADE_FOTO_SEGUNDOS);
+    return data?.signedUrl ?? null;
+  });
+  // Já deixa a imagem baixada para quando o Perfil abrir.
+  if (link) Image.prefetch(link).catch(() => undefined);
+  return link;
 }
 
 async function buscarPerfilServidor(userId: string): Promise<Perfil> {
@@ -511,7 +523,7 @@ async function escolherEEnviarFotoServidor(userId: string): Promise<string | nul
   const caminho = `${userId}/avatar-${Date.now()}.jpg`;
   const { error } = await supabase.storage
     .from('avatars')
-    .upload(caminho, arquivo, { contentType: 'image/jpeg', upsert: true });
+    .upload(caminho, arquivo, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: true });
   falhar(error);
 
   // O banco guarda só o caminho; o link é gerado na hora de mostrar.

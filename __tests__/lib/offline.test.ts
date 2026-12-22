@@ -7,6 +7,7 @@ import {
   cacheMudou,
   comCache,
   comCacheRapido,
+  comValidade,
   invalidarCache,
   semCopias,
   TEMPO_FRESCO_MS,
@@ -193,6 +194,33 @@ describe('comCacheRapido (mostra o salvo e atualiza por trás)', () => {
     await comCacheRapido('conta', async () => 'da conta A');
     await limparCache();
     expect(await comCacheRapido('conta', async () => 'da conta B')).toBe('da conta B');
+  });
+});
+
+describe('comValidade (link da foto)', () => {
+  it('reutiliza até vencer e depois busca de novo', async () => {
+    const buscar = jest.fn().mockResolvedValueOnce('link1').mockResolvedValueOnce('link2');
+    expect(await comValidade('foto:a', 1000, buscar)).toBe('link1');
+    expect(await comValidade('foto:a', 1000, buscar)).toBe('link1');
+    expect(buscar).toHaveBeenCalledTimes(1);
+
+    const agora = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
+    expect(await comValidade('foto:a', 1000, buscar)).toBe('link2');
+    agora.mockRestore();
+  });
+
+  it('não guarda falha e não grava depois de sair da conta', async () => {
+    expect(await comValidade('foto:b', 1000, async () => null)).toBeNull();
+    expect(await comValidade('foto:b', 1000, async () => 'ok')).toBe('ok');
+
+    let responder: (v: string) => void = () => undefined;
+    const pedido = comValidade('foto:c', 1000, () => new Promise<string>((r) => (responder = r)));
+    await esperar();
+    await limparCopias();
+    responder('link antigo');
+    await pedido;
+    await esperar();
+    expect((await AsyncStorage.getAllKeys()).filter((c) => c.includes('foto:'))).toEqual([]);
   });
 });
 
