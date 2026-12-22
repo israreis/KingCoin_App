@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Alert } from '@/lib/alerta';
 import { BarraProgresso } from '@/components/graficos';
@@ -10,6 +10,7 @@ import { vidro } from '@/components/vidro';
 import { Botao, Cartao, CampoMoeda } from '@/components/ui';
 import { aportarMeta, excluirMeta } from '@/lib/api';
 import { confirmarExclusao, mostrarErro } from '@/lib/dialogos';
+import { ModalProtegido } from '@/lib/biometria';
 import { lerValor, moeda } from '@/lib/format';
 import { progressoMeta } from '@/lib/saldos';
 import { useTema } from '@/lib/theme';
@@ -133,7 +134,7 @@ export function MetaDeslizavel({
         </ItemDeslizavel>
       )}
 
-      <Modal visible={modalAberto} transparent animationType="fade" onRequestClose={() => setModalAberto(false)}>
+      <ModalProtegido visible={modalAberto} transparent animationType="fade" onRequestClose={() => setModalAberto(false)}>
         <KeyboardAvoidingView
           style={estilos.fundoModal}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -152,7 +153,7 @@ export function MetaDeslizavel({
             />
           </View>
         </KeyboardAvoidingView>
-      </Modal>
+      </ModalProtegido>
     </>
   );
 }

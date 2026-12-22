@@ -20,8 +20,8 @@ function traduzir(mensagem: string): string {
 }
 
 /**
- * Troca de senha com confirmação por e-mail: o Supabase envia um código para o
- * e-mail da conta e só aceita a nova senha junto com esse código.
+ * Troca de senha com confirmação por e-mail. O código é conferido no servidor (verifyOtp) antes da
+ * troca: o `nonce` do updateUser é ignorado pelo Supabase em sessões com menos de 24 horas.
  */
 export default function AlterarSenha() {
   const { cores } = useTema();
@@ -31,6 +31,8 @@ export default function AlterarSenha() {
 
   const [codigoEnviado, setCodigoEnviado] = useState(false);
   const [codigo, setCodigo] = useState('');
+  // O código só vale uma vez: se a senha for recusada depois dele, não pede outro.
+  const [confirmado, setConfirmado] = useState(false);
   const [senha, setSenha] = useState('');
   const [confirmar, setConfirmar] = useState('');
   const [carregando, setCarregando] = useState(false);
@@ -39,10 +41,13 @@ export default function AlterarSenha() {
   async function enviarCodigo() {
     setCarregando(true);
     setErro(null);
-    const { error } = await supabase.auth.reauthenticate();
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     setCarregando(false);
     if (error) setErro(traduzir(error.message));
-    else setCodigoEnviado(true);
+    else {
+      setCodigoEnviado(true);
+      setConfirmado(false);
+    }
   }
 
   async function salvar() {
@@ -52,7 +57,16 @@ export default function AlterarSenha() {
 
     setCarregando(true);
     setErro(null);
-    const { error } = await supabase.auth.updateUser({ password: senha, nonce: codigo.trim() });
+    if (!confirmado) {
+      const { error: erroCodigo } = await supabase.auth.verifyOtp({ email, token: codigo.trim(), type: 'email' });
+      if (erroCodigo) {
+        setCarregando(false);
+        setErro(traduzir(erroCodigo.message));
+        return;
+      }
+      setConfirmado(true);
+    }
+    const { error } = await supabase.auth.updateUser({ password: senha });
     setCarregando(false);
 
     if (error) {

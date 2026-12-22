@@ -1,4 +1,4 @@
-import { salvarSessaoDaUrl } from '@/lib/oauth';
+import { codigoErroSocial, salvarSessaoDaUrl, textoErroSocial } from '@/lib/oauth';
 import { supabase } from '@/lib/supabase';
 
 jest.mock('expo-apple-authentication', () => ({}));
@@ -35,5 +35,14 @@ describe('salvarSessaoDaUrl', () => {
   it('repassa a falha da troca', async () => {
     trocar.mockResolvedValueOnce({ error: { message: 'verifier inválido' } });
     await expect(salvarSessaoDaUrl('kingcoin://auth/callback?code=x')).rejects.toThrow('verifier inválido');
+  });
+});
+
+describe('erro na URL do login', () => {
+  it('só mostra textos do próprio app', () => {
+    const generica = 'Não foi possível entrar. Tente novamente.';
+    expect(textoErroSocial(codigoErroSocial('access_denied'))).toBe('Login cancelado.');
+    expect(textoErroSocial('Conta bloqueada, envie o código para x@y.com')).toBe(generica);
+    expect(textoErroSocial('constructor')).toBe(generica);
   });
 });

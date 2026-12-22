@@ -261,7 +261,25 @@ begin
 end;
 $$;
 
+-- true se a sessão foi aberta com um código enviado por e-mail nos últimos 15 minutos.
+create or replace function public.confirmacao_recente()
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from jsonb_array_elements(coalesce(auth.jwt() -> 'amr', '[]'::jsonb)) as m
+    where m ->> 'method' = 'otp'
+      and (m ->> 'timestamp')::bigint > extract(epoch from now()) - 900
+  );
+$$;
+revoke all on function public.confirmacao_recente() from public, anon;
+grant execute on function public.confirmacao_recente() to authenticated;
+
 -- Apaga a conta do usuário logado e, por cascata, todos os dados dele.
+-- Só a sessão não basta: exige o código enviado por e-mail.
 create or replace function public.excluir_minha_conta()
 returns void
 language plpgsql
@@ -271,6 +289,9 @@ as $$
 begin
   if auth.uid() is null then
     raise exception 'Usuário não autenticado';
+  end if;
+  if not public.confirmacao_recente() then
+    raise exception 'Confirme de novo com o código enviado por e-mail.';
   end if;
 
   delete from auth.users where id = auth.uid();
@@ -325,6 +346,10 @@ create policy "categorias: editar próprias"
 create policy "categorias: apagar próprias"
   on public.categorias for delete to authenticated
   using (user_id = auth.uid());
+
+-- O id nunca é escolhido por quem chama: ocupar os próximos números travaria a criação para todos.
+revoke insert, update on public.categorias from anon, authenticated;
+grant insert (nome, tipo, user_id), update (nome) on public.categorias to authenticated;
 
 -- true se a categoria é padrão ou do próprio usuário. As chaves estrangeiras ignoram o RLS:
 -- sem esta checagem, dava para usar a categoria de outra pessoa e impedir que ela a apagasse.

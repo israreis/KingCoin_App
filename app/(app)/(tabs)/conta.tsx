@@ -12,8 +12,6 @@ import { mostrarErro } from '@/lib/dialogos';
 import { mascararTelefone } from '@/lib/format';
 import { PREFERENCIAS_PADRAO, aplicarPreferencias, lerPreferencias } from '@/lib/notificacoes';
 import type { PreferenciasNotificacao } from '@/lib/notificacoes';
-import { limparCache } from '@/lib/offline';
-import { supabase } from '@/lib/supabase';
 import { useTema } from '@/lib/theme';
 import { useDados } from '@/lib/useDados';
 
@@ -22,7 +20,7 @@ const RECURSOS_DO_CELULAR = Platform.OS !== 'web';
 
 export default function Conta() {
   const { cores, escuro, alternar } = useTema();
-  const { session } = useAuth();
+  const { session, sair: sairDaConta } = useAuth();
   const router = useRouter();
   const usuario = session?.user;
   const userId = usuario?.id ?? '';
@@ -81,8 +79,12 @@ export default function Conta() {
         text: 'Sair',
         style: 'destructive',
         onPress: async () => {
-          await limparCache();
-          await supabase.auth.signOut();
+          if (!(await sairDaConta())) {
+            Alert.alert(
+              'Você saiu deste aparelho',
+              'Sem conexão, não foi possível encerrar a sessão no servidor.',
+            );
+          }
         },
       },
     ]);

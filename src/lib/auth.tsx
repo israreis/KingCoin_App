@@ -3,21 +3,42 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AppState } from 'react-native';
 
-import { lerSessaoSalva } from './offline';
+import { apagarSessaoSalva, lerSessaoSalva, limparCache, limparCopias } from './offline';
 import { supabase } from './supabase';
 
 type AuthContexto = {
   session: Session | null;
   carregando: boolean;
+  /** Sai da conta e limpa o aparelho. false = não deu para encerrar a sessão também no servidor. */
+  sair: () => Promise<boolean>;
 };
 
-const Contexto = createContext<AuthContexto>({ session: null, carregando: true });
+const Contexto = createContext<AuthContexto>({ session: null, carregando: true, sair: async () => true });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, definirSession] = useState<Session | null>(null);
+  const idAtual = useRef<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   // true quando a sessão veio do aparelho porque não foi possível renová-la (sem internet).
   const sessaoOffline = useRef(false);
+
+  function setSession(nova: Session | null) {
+    const id = nova?.user.id ?? null;
+    // Sessão encerrada ou trocada: os dados de quem estava antes não ficam no aparelho.
+    if (!id || (idAtual.current && idAtual.current !== id)) limparCopias();
+    idAtual.current = id;
+    definirSession(nova);
+  }
+
+  async function sair(): Promise<boolean> {
+    await limparCache();
+    const { error } = await supabase.auth.signOut().catch((e: unknown) => ({ error: e }));
+    if (!error) return true;
+    // Sem internet o Supabase pode manter a sessão guardada: apaga aqui para sair de verdade.
+    await apagarSessaoSalva();
+    setSession(null);
+    return false;
+  }
 
   async function carregarSessao() {
     try {
@@ -64,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => assinatura.remove();
   }, []);
 
-  return <Contexto.Provider value={{ session, carregando }}>{children}</Contexto.Provider>;
+  return <Contexto.Provider value={{ session, carregando, sair }}>{children}</Contexto.Provider>;
 }
 
 export function useAuth(): AuthContexto {

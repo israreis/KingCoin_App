@@ -7,15 +7,29 @@ import { supabase } from './supabase';
 
 WebBrowser.maybeCompleteAuthSession();
 
+const TEXTO_ERRO = new Map([
+  ['inativo', 'O login com Google ainda não foi ativado no servidor. Use e-mail e senha por enquanto.'],
+  ['cancelado', 'Login cancelado.'],
+  ['retorno', 'Endereço de retorno não autorizado no Supabase. Avise o suporte.'],
+]);
+
+/** Código curto do erro, para passar pela URL sem levar texto. */
+export function codigoErroSocial(mensagem: string): string {
+  const m = mensagem.toLowerCase();
+  if (m.includes('provider is not enabled') || m.includes('unsupported provider')) return 'inativo';
+  if (m.includes('access_denied') || m.includes('access denied')) return 'cancelado';
+  if (m.includes('redirect')) return 'retorno';
+  return 'falhou';
+}
+
+/** Texto de um código vindo da URL. Qualquer outro valor vira uma mensagem genérica. */
+export function textoErroSocial(codigo: string): string {
+  return TEXTO_ERRO.get(codigo) ?? 'Não foi possível entrar. Tente novamente.';
+}
+
 /** Traduz os erros mais comuns do login social. */
 export function traduzirErroSocial(mensagem: string): string {
-  const m = mensagem.toLowerCase();
-  if (m.includes('provider is not enabled') || m.includes('unsupported provider')) {
-    return 'O login com Google ainda não foi ativado no servidor. Use e-mail e senha por enquanto.';
-  }
-  if (m.includes('access_denied') || m.includes('access denied')) return 'Login cancelado.';
-  if (m.includes('redirect')) return 'Endereço de retorno não autorizado no Supabase. Avise o suporte.';
-  return mensagem;
+  return TEXTO_ERRO.get(codigoErroSocial(mensagem)) ?? mensagem;
 }
 
 /** Troca o código da URL de retorno pela sessão. Tokens prontos na URL nunca são aceitos. */

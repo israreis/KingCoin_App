@@ -204,6 +204,8 @@ Leitura técnica de cada funcionalidade, para orientar onde testar com mais cuid
 | BIO-01 | Ativar biometria | Ligar "Desbloquear com biometria" | Pede Face ID/digital para confirmar | | |
 | BIO-02 | Bloqueio | Sair do app por mais de 30 s e voltar | Tela de bloqueio; libera com biometria | | |
 | BIO-03 | Retorno rápido | Sair e voltar em menos de 30 s | Não bloqueia | | |
+| BIO-05 | Desativar biometria | Desligar "Desbloquear com biometria" | Pede Face ID/digital antes de desligar | | |
+| BIO-06 | Lista de apps | Com biometria ligada, abrir a lista de apps com um comprovante na tela | Aparece só o logo, sem valores nem comprovante | | |
 | BIO-04 | Sem biometria | Aparelho sem Face ID/digital cadastrado | Mensagem explicando, interruptor continua desligado | | |
 | NOT-01 | Lembrete diário | Ligar lembrete e permitir notificações | Pede permissão; horários aparecem | | |
 | NOT-02 | Disparo | Escolher o horário mais próximo e aguardar | Notificação chega no horário | | |

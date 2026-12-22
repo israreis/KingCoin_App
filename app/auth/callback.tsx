@@ -2,17 +2,17 @@ import { Redirect } from 'expo-router';
 import { Platform, View } from 'react-native';
 
 import { useAuth } from '@/lib/auth';
-import { traduzirErroSocial } from '@/lib/oauth';
+import { codigoErroSocial } from '@/lib/oauth';
 import { useTema } from '@/lib/theme';
 
-/** Erro devolvido pelo Google/Supabase na URL de retorno (só na web). */
+/** Código do erro devolvido pelo Google/Supabase na URL de retorno (só na web). */
 function erroNaUrl(): string | null {
   if (Platform.OS !== 'web') return null;
   const loc = (globalThis as unknown as { location?: { hash: string; search: string } }).location;
   if (!loc) return null;
   const valores = new URLSearchParams(loc.hash.replace(/^#/, '') || loc.search.replace(/^\?/, ''));
   const erro = valores.get('error_description') ?? valores.get('error');
-  return erro ? traduzirErroSocial(erro.replace(/\+/g, ' ')) : null;
+  return erro ? codigoErroSocial(erro) : null;
 }
 
 /**

@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { LoginSocial } from '@/components/LoginSocial';
 import { LogoInicio } from '@/components/LogoKingCoin';
 import { Botao, Campo, CampoSenha, MensagemErro, TelaFormulario } from '@/components/ui';
+import { textoErroSocial } from '@/lib/oauth';
 import { supabase } from '@/lib/supabase';
 import { useTema } from '@/lib/theme';
 
@@ -18,9 +19,9 @@ export default function Login() {
   const { cores } = useTema();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
-  // Erro vindo do retorno do login com Google (/auth/callback)
+  // Código do erro vindo do retorno do login com Google (/auth/callback)
   const { erro: erroRetorno } = useLocalSearchParams<{ erro?: string }>();
-  const [erro, setErro] = useState<string | null>(typeof erroRetorno === 'string' ? erroRetorno : null);
+  const [erro, setErro] = useState<string | null>(erroRetorno ? textoErroSocial(String(erroRetorno)) : null);
   const [carregando, setCarregando] = useState(false);
 
   async function entrar() {

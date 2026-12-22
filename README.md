@@ -40,7 +40,7 @@ App de controle financeiro pessoal para **iPhone, Android e navegador**, a parti
 4. Configure o envio de e-mails e mostre o código nos modelos. O Supabase só deixa editar os modelos com **SMTP próprio**:
    - Numa conta Gmail dedicada ao projeto, ative a verificação em duas etapas e crie uma **senha de app** em `myaccount.google.com/apppasswords`.
    - Em **Authentication > Emails > SMTP Settings**, ative *Custom SMTP*: host `smtp.gmail.com`, porta `465`, usuário e remetente = o Gmail do projeto, senha = a senha de app, nome do remetente `KingCoin` (o Gmail permite cerca de 500 e-mails/dia; para mais, use Brevo ou Resend).
-   - Em **Authentication > Emails**, nos modelos **Reset Password** (recuperar senha) e **Magic link or OTP** (confirmação para excluir a conta), troque o corpo para mostrar o código:
+   - Em **Authentication > Emails**, nos modelos **Reset Password** (recuperar senha) e **Magic link or OTP** (confirmação para trocar a senha e excluir a conta), troque o corpo para mostrar o código:
    ```html
    <h2>Código de confirmação</h2>
    <p>Use este código no KingCoin: <b style="font-size:24px;letter-spacing:4px">{{ .Token }}</b></p>

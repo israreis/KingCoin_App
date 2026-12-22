@@ -7,6 +7,7 @@ import type { Movimentacao } from '@/types';
 
 import { dataBR, hojeISO, moeda } from './format';
 import { totaisPorTipo } from './saldos';
+import { supabase } from './supabase';
 import { TEXTO_TIPO } from './theme';
 
 type Parametros = {
@@ -40,8 +41,19 @@ type ElementoWeb = {
   contentWindow: JanelaWeb | null;
 };
 
-/** Iframe do último relatório impresso; é removido só na próxima exportação. */
+/** Iframe do último relatório impresso; é removido na próxima exportação ou ao sair da conta. */
 let iframeAnterior: ElementoWeb | null = null;
+
+function descartarRelatorio() {
+  iframeAnterior?.remove();
+  iframeAnterior = null;
+}
+
+if (Platform.OS === 'web') {
+  supabase.auth.onAuthStateChange((evento) => {
+    if (evento === 'SIGNED_OUT') descartarRelatorio();
+  });
+}
 
 /**
  * Na web, o `Print.printAsync` do expo-print imprime a página atual e ignora o HTML.
@@ -50,7 +62,7 @@ let iframeAnterior: ElementoWeb | null = null;
  *
  * A promessa termina assim que a janela de impressão é chamada (salvar ou cancelar não
  * travam o botão). O iframe não é removido durante a impressão, o que congelava a página
- * em alguns navegadores; ele é descartado na exportação seguinte.
+ * em alguns navegadores; ele é descartado na exportação seguinte ou ao sair.
  */
 function imprimirNoNavegador(html: string): Promise<void> {
   const doc = (globalThis as unknown as {
@@ -58,8 +70,7 @@ function imprimirNoNavegador(html: string): Promise<void> {
   }).document;
   if (!doc) return Promise.reject(new Error('Impressão indisponível neste navegador.'));
 
-  iframeAnterior?.remove();
-  iframeAnterior = null;
+  descartarRelatorio();
 
   return new Promise((resolve, reject) => {
     const iframe = doc.createElement('iframe');

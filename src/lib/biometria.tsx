@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { AppState, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, Modal, Platform, StyleSheet, Text, View } from 'react-native';
+import type { ModalProps } from 'react-native';
 
 import { Botao } from '@/components/ui';
 
@@ -12,9 +13,19 @@ const CHAVE = 'kingcoin:biometria';
 /** Tempo em segundo plano depois do qual o app volta a pedir biometria. */
 const TEMPO_BLOQUEIO_MS = 30_000;
 
+/**
+ * Decide se volta a pedir biometria. O relógio do aparelho pode ser alterado por quem está com ele:
+ * diferença negativa bloqueia, e o contador interno (que não muda com o relógio) também vale.
+ */
+export function deveBloquear(msRelogio: number, msContador: number): boolean {
+  return msRelogio < 0 || msRelogio > TEMPO_BLOQUEIO_MS || msContador > TEMPO_BLOQUEIO_MS;
+}
+
 type BiometriaContexto = {
   ativada: boolean;
   bloqueado: boolean;
+  /** App fora do primeiro plano com a biometria ligada: esconde a tela na lista de apps. */
+  coberto: boolean;
   desbloquear: () => Promise<void>;
   definirAtivada: (valor: boolean) => Promise<void>;
 };
@@ -22,6 +33,7 @@ type BiometriaContexto = {
 const Contexto = createContext<BiometriaContexto>({
   ativada: false,
   bloqueado: false,
+  coberto: false,
   desbloquear: async () => {},
   definirAtivada: async () => {},
 });
@@ -30,7 +42,8 @@ export function BiometriaProvider({ children }: { children: ReactNode }) {
   const [ativada, setAtivada] = useState(false);
   const [bloqueado, setBloqueado] = useState(false);
   const ativadaRef = useRef(false);
-  const saiuEm = useRef<number | null>(null);
+  const [coberto, setCoberto] = useState(false);
+  const saiuEm = useRef<{ relogio: number; contador: number } | null>(null);
 
   useEffect(() => {
     if (Platform.OS === 'web') return; // sem biometria no navegador
@@ -47,13 +60,17 @@ export function BiometriaProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const assinatura = AppState.addEventListener('change', (estado) => {
-      if (estado === 'background') {
-        saiuEm.current = Date.now();
-      } else if (estado === 'active') {
-        const longe = saiuEm.current !== null && Date.now() - saiuEm.current > TEMPO_BLOQUEIO_MS;
+      if (estado === 'active') {
+        const saida = saiuEm.current;
+        const longe =
+          saida !== null && deveBloquear(Date.now() - saida.relogio, performance.now() - saida.contador);
         if (ativadaRef.current && longe) setBloqueado(true);
         saiuEm.current = null;
+        setCoberto(false);
+        return;
       }
+      if (estado === 'background') saiuEm.current = { relogio: Date.now(), contador: performance.now() };
+      if (ativadaRef.current) setCoberto(true);
     });
     return () => assinatura.remove();
   }, []);
@@ -75,19 +92,20 @@ export function BiometriaProvider({ children }: { children: ReactNode }) {
       if (!temHardware || !temCadastro) {
         throw new Error('Este aparelho não tem biometria (Face ID ou digital) cadastrada.');
       }
-      const resultado = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Confirme para ativar a biometria',
-      });
-      if (!resultado.success) return;
     }
+    // Desligar também pede confirmação: senão, um minuto com o app aberto bastaria para tirar o bloqueio.
+    const resultado = await LocalAuthentication.authenticateAsync({
+      promptMessage: `Confirme para ${valor ? 'ativar' : 'desativar'} a biometria`,
+    });
+    if (!resultado.success) return;
     await AsyncStorage.setItem(CHAVE, valor ? '1' : '0');
     ativadaRef.current = valor;
     setAtivada(valor);
   }, []);
 
   const valor = useMemo(
-    () => ({ ativada, bloqueado, desbloquear, definirAtivada }),
-    [ativada, bloqueado, desbloquear, definirAtivada],
+    () => ({ ativada, bloqueado, coberto, desbloquear, definirAtivada }),
+    [ativada, bloqueado, coberto, desbloquear, definirAtivada],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
@@ -95,6 +113,22 @@ export function BiometriaProvider({ children }: { children: ReactNode }) {
 
 export function useBiometria(): BiometriaContexto {
   return useContext(Contexto);
+}
+
+/** Modal que some enquanto o app está bloqueado ou coberto (o nativo ficaria por cima do bloqueio). */
+export function ModalProtegido({ visible, ...resto }: ModalProps) {
+  const { bloqueado, coberto } = useBiometria();
+  return <Modal visible={Boolean(visible) && !bloqueado && !coberto} {...resto} />;
+}
+
+/** Fundo liso com o logo, mostrado na lista de apps no lugar dos dados. */
+export function TelaCoberta() {
+  const { cores } = useTema();
+  return (
+    <View style={[StyleSheet.absoluteFill, estilos.tela, { backgroundColor: cores.fundo }]}>
+      <Image source={require('../../assets/icon.png')} style={estilos.logo} resizeMode="contain" />
+    </View>
+  );
 }
 
 /** Cobre o app até a biometria ser confirmada. */

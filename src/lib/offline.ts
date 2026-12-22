@@ -32,6 +32,8 @@ export function useOffline(): boolean {
 
 const PREFIXO = 'kingcoin:cache:';
 const CHAVE_PENDENCIAS = 'kingcoin:pendencias';
+/** Muda quando as cópias são apagadas: respostas pedidas antes disso não são mais gravadas. */
+let geracao = 0;
 
 async function lerJson<T>(chave: string): Promise<T | null> {
   try {
@@ -46,10 +48,11 @@ async function lerJson<T>(chave: string): Promise<T | null> {
  * Busca no servidor e guarda uma cópia. Sem internet, devolve a última cópia salva.
  */
 export async function comCache<T>(chave: string, buscar: () => Promise<T>): Promise<T> {
+  const inicio = geracao;
   try {
     const dados = await buscar();
     definirOffline(false);
-    AsyncStorage.setItem(PREFIXO + chave, JSON.stringify(dados)).catch(() => undefined);
+    if (inicio === geracao) AsyncStorage.setItem(PREFIXO + chave, JSON.stringify(dados)).catch(() => undefined);
     return dados;
   } catch (e) {
     if (!ehErroDeRede(e)) throw e;
@@ -114,13 +117,14 @@ export async function semCopias<T>(buscar: () => Promise<T>): Promise<T> {
 function revalidar<T>(chave: string, buscar: () => Promise<T>): Promise<T> {
   const atual = emAndamento.get(chave);
   if (atual) return atual as Promise<T>;
+  const inicio = geracao;
   const pedido = comCache(chave, buscar)
     .then((dados) => {
-      memoria.set(chave, { dados, quando: Date.now() });
+      if (inicio === geracao) memoria.set(chave, { dados, quando: Date.now() });
       return dados;
     })
     .finally(() => {
-      emAndamento.delete(chave);
+      if (emAndamento.get(chave) === pedido) emAndamento.delete(chave);
     });
   emAndamento.set(chave, pedido);
   return pedido;
@@ -157,17 +161,36 @@ export async function comCacheRapido<T>(chave: string, buscar: () => Promise<T>)
   return revalidar(chave, buscar);
 }
 
-/** Apaga cache e pendências (ao sair da conta). */
-export async function limparCache(): Promise<void> {
-  memoria.clear();
+async function apagarChaves(filtro: (chave: string) => boolean): Promise<void> {
   try {
     const chaves = await AsyncStorage.getAllKeys();
-    await AsyncStorage.multiRemove(
-      chaves.filter((c) => c.startsWith(PREFIXO) || c === CHAVE_PENDENCIAS),
-    );
+    await AsyncStorage.multiRemove(chaves.filter(filtro));
   } catch {
     // sem problemas: o cache é só uma conveniência
   }
+}
+
+/**
+ * Apaga as cópias de leitura quando a sessão termina por qualquer motivo. A fila de envio fica:
+ * ela tem dono e só volta a ser usada quando a mesma pessoa entrar.
+ */
+export async function limparCopias(): Promise<void> {
+  geracao++;
+  memoria.clear();
+  emAndamento.clear();
+  await apagarChaves((c) => c.startsWith(PREFIXO));
+}
+
+/** Apaga cache e pendências (ao sair da conta). */
+export async function limparCache(): Promise<void> {
+  await limparCopias();
+  await apagarChaves((c) => c === CHAVE_PENDENCIAS);
+}
+
+/** Remove a sessão do aparelho quando o Supabase não conseguiu (sem internet e token vencido). */
+export async function apagarSessaoSalva(): Promise<void> {
+  const chaves = await AsyncStorage.getAllKeys();
+  await AsyncStorage.multiRemove(chaves.filter((c) => c.startsWith('sb-') && c.includes('-auth-token')));
 }
 
 /** Sessão gravada pelo Supabase no aparelho (usada quando não dá para renová-la offline). */
@@ -185,43 +208,50 @@ export async function lerSessaoSalva(): Promise<Session | null> {
 
 // --- Fila de movimentações criadas sem internet ---------------------------------
 
-export type Pendencia = { localId: number; dados: NovaMovimentacao };
+/** `dono`: id do usuário que criou. Itens de versões antigas do app não têm esse campo. */
+export type Pendencia = { localId: number; dados: NovaMovimentacao; dono?: string };
 
-export async function lerPendencias(): Promise<Pendencia[]> {
+async function lerFila(): Promise<Pendencia[]> {
   return (await lerJson<Pendencia[]>(CHAVE_PENDENCIAS)) ?? [];
 }
 
-export async function adicionarPendencia(dados: NovaMovimentacao): Promise<void> {
-  const lista = await lerPendencias();
+/** Só as pendências deste usuário (e as antigas, sem dono, para não perder lançamentos). */
+export async function lerPendencias(dono: string): Promise<Pendencia[]> {
+  return (await lerFila()).filter((p) => !p.dono || p.dono === dono);
+}
+
+export async function adicionarPendencia(dados: NovaMovimentacao, dono: string): Promise<void> {
+  const lista = await lerFila();
   // Ids locais negativos e únicos, mesmo se duas forem criadas no mesmo milissegundo.
   const menor = lista.reduce((m, p) => Math.min(m, p.localId), 0);
-  lista.push({ localId: Math.min(-Date.now(), menor - 1), dados });
+  lista.push({ localId: Math.min(-Date.now(), menor - 1), dados, dono });
   await AsyncStorage.setItem(CHAVE_PENDENCIAS, JSON.stringify(lista));
 }
 
-/** Envia as pendências; para na primeira falha de conexão. Devolve quantas foram enviadas. */
+/** Envia as pendências do usuário; para na primeira falha de conexão. Devolve quantas foram enviadas. */
 export async function sincronizarPendencias(
+  dono: string,
   enviar: (dados: NovaMovimentacao) => Promise<void>,
 ): Promise<number> {
-  const lista = await lerPendencias();
+  const lista = await lerPendencias(dono);
   if (lista.length === 0) return 0;
 
-  const restantes: Pendencia[] = [];
+  const resolvidas = new Set<number>();
   let enviadas = 0;
 
-  for (let i = 0; i < lista.length; i++) {
+  for (const { localId, dados } of lista) {
     try {
-      await enviar(lista[i].dados);
+      await enviar(dados);
       enviadas++;
     } catch (e) {
-      if (ehErroDeRede(e)) {
-        restantes.push(...lista.slice(i));
-        break;
-      }
+      if (ehErroDeRede(e)) break;
       // Erro de validação (ex.: categoria apagada): descarta para não travar a fila.
     }
+    resolvidas.add(localId);
   }
 
+  // Lê de novo: a fila pode ter itens de outra pessoa ou criados durante o envio.
+  const restantes = (await lerFila()).filter((p) => !resolvidas.has(p.localId));
   await AsyncStorage.setItem(CHAVE_PENDENCIAS, JSON.stringify(restantes));
   if (enviadas > 0) invalidarCache();
   return enviadas;

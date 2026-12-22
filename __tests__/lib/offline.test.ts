@@ -13,7 +13,9 @@ import {
   definirOffline,
   lerPendencias,
   lerSessaoSalva,
+  apagarSessaoSalva,
   limparCache,
+  limparCopias,
   sincronizarPendencias,
   useOffline,
 } from '@/lib/offline';
@@ -197,60 +199,106 @@ describe('comCacheRapido (mostra o salvo e atualiza por trás)', () => {
 describe('fila de pendências', () => {
   it('guarda na ordem com ids negativos e únicos, mesmo no mesmo milissegundo', async () => {
     const agora = jest.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
-    await adicionarPendencia(nova(1));
-    await adicionarPendencia(nova(2));
-    await adicionarPendencia(nova(3));
+    await adicionarPendencia(nova(1), 'u1');
+    await adicionarPendencia(nova(2), 'u1');
+    await adicionarPendencia(nova(3), 'u1');
     agora.mockRestore();
 
-    const lista = await lerPendencias();
+    const lista = await lerPendencias('u1');
     expect(lista.map((p) => p.dados.valor)).toEqual([1, 2, 3]);
     expect(lista.every((p) => p.localId < 0)).toBe(true);
     expect(new Set(lista.map((p) => p.localId)).size).toBe(3);
   });
 
   it('sincroniza tudo e esvazia a fila', async () => {
-    await adicionarPendencia(nova(1));
-    await adicionarPendencia(nova(2));
+    await adicionarPendencia(nova(1), 'u1');
+    await adicionarPendencia(nova(2), 'u1');
     const enviar = jest.fn(async (_dados: NovaMovimentacao) => undefined);
 
-    expect(await sincronizarPendencias(enviar)).toBe(2);
+    expect(await sincronizarPendencias('u1', enviar)).toBe(2);
     expect(enviar.mock.calls.map(([d]) => d.valor)).toEqual([1, 2]);
-    expect(await lerPendencias()).toEqual([]);
+    expect(await lerPendencias('u1')).toEqual([]);
   });
 
   it('para na primeira falha de rede e mantém o restante na ordem', async () => {
-    for (const v of [1, 2, 3]) await adicionarPendencia(nova(v));
+    for (const v of [1, 2, 3]) await adicionarPendencia(nova(v), 'u1');
     const enviar = jest
       .fn(async (_dados: NovaMovimentacao) => undefined)
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(erroDeRede());
 
-    expect(await sincronizarPendencias(enviar)).toBe(1);
+    expect(await sincronizarPendencias('u1', enviar)).toBe(1);
     expect(enviar).toHaveBeenCalledTimes(2);
-    expect((await lerPendencias()).map((p) => p.dados.valor)).toEqual([2, 3]);
+    expect((await lerPendencias('u1')).map((p) => p.dados.valor)).toEqual([2, 3]);
   });
 
   it('descarta item inválido sem travar os próximos', async () => {
-    for (const v of [1, 2, 3]) await adicionarPendencia(nova(v));
+    for (const v of [1, 2, 3]) await adicionarPendencia(nova(v), 'u1');
     const enviar = jest
       .fn(async (_dados: NovaMovimentacao) => undefined)
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(new Error('violates foreign key constraint'))
       .mockResolvedValueOnce(undefined);
 
-    expect(await sincronizarPendencias(enviar)).toBe(2);
-    expect(await lerPendencias()).toEqual([]);
+    expect(await sincronizarPendencias('u1', enviar)).toBe(2);
+    expect(await lerPendencias('u1')).toEqual([]);
   });
 
   it('fila vazia não chama o envio', async () => {
     const enviar = jest.fn(async (_dados: NovaMovimentacao) => undefined);
-    expect(await sincronizarPendencias(enviar)).toBe(0);
+    expect(await sincronizarPendencias('u1', enviar)).toBe(0);
     expect(enviar).not.toHaveBeenCalled();
   });
 
   it('fila corrompida é tratada como vazia', async () => {
     await AsyncStorage.setItem('kingcoin:pendencias', '{não é json');
-    expect(await lerPendencias()).toEqual([]);
+    expect(await lerPendencias('u1')).toEqual([]);
+  });
+});
+
+describe('fila com dono', () => {
+  it('não mostra nem envia os itens de outra pessoa, e os mantém guardados', async () => {
+    await adicionarPendencia(nova(1), 'u1');
+    await adicionarPendencia(nova(2), 'u2');
+    const enviar = jest.fn(async (_dados: NovaMovimentacao) => undefined);
+
+    expect(await sincronizarPendencias('u2', enviar)).toBe(1);
+    expect(enviar.mock.calls.map(([d]) => d.valor)).toEqual([2]);
+    expect(await lerPendencias('u2')).toEqual([]);
+    expect((await lerPendencias('u1')).map((p) => p.dados.valor)).toEqual([1]);
+  });
+
+  it('não perde o que foi criado durante o envio', async () => {
+    await adicionarPendencia(nova(1), 'u1');
+    await sincronizarPendencias('u1', async () => adicionarPendencia(nova(2), 'u1'));
+    expect((await lerPendencias('u1')).map((p) => p.dados.valor)).toEqual([2]);
+  });
+});
+
+describe('fim da sessão', () => {
+  it('limparCopias apaga as leituras e mantém a fila do dono', async () => {
+    await comCache('u1:lista', async () => [1]);
+    await adicionarPendencia(nova(1), 'u1');
+    await esperar();
+    await limparCopias();
+    expect(await AsyncStorage.getAllKeys()).toEqual(['kingcoin:pendencias']);
+  });
+
+  it('resposta que chega depois da limpeza não é gravada', async () => {
+    let responder: (v: number[]) => void = () => undefined;
+    const pedido = comCacheRapido('u1:lista', () => new Promise<number[]>((r) => (responder = r)));
+    await esperar();
+    await limparCopias();
+    responder([1]);
+    await pedido;
+    await esperar();
+    expect(await AsyncStorage.getAllKeys()).toEqual([]);
+  });
+
+  it('apagarSessaoSalva remove só a sessão', async () => {
+    await AsyncStorage.multiSet([['sb-x-auth-token', '{}'], ['sb-x-auth-token-code-verifier', 'v'], ['kingcoin:tema', 'claro']]);
+    await apagarSessaoSalva();
+    expect(await AsyncStorage.getAllKeys()).toEqual(['kingcoin:tema']);
   });
 });
 

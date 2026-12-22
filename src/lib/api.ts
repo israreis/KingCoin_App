@@ -55,8 +55,8 @@ async function usuarioAtual(): Promise<string> {
   return id;
 }
 
-/** Prefixo de cache por usuário (funciona sem internet). */
-async function chaveCache(nome: string): Promise<string> {
+/** Id do usuário logado (funciona sem internet). */
+async function idUsuario(): Promise<string | undefined> {
   let id: string | undefined;
   try {
     const { data } = await supabase.auth.getSession();
@@ -64,8 +64,12 @@ async function chaveCache(nome: string): Promise<string> {
   } catch {
     id = undefined;
   }
-  if (!id) id = (await lerSessaoSalva())?.user.id;
-  return `${id ?? 'anonimo'}:${nome}`;
+  return id ?? (await lerSessaoSalva())?.user.id;
+}
+
+/** Prefixo de cache por usuário. */
+async function chaveCache(nome: string): Promise<string> {
+  return `${(await idUsuario()) ?? 'anonimo'}:${nome}`;
 }
 
 // --- Categorias ------------------------------------------------------------
@@ -125,10 +129,20 @@ async function buscarMovimentacoesServidor(filtro: FiltroMovimentacoes): Promise
 
 let sincronizacao: Promise<number> | null = null;
 
+async function enviarPendencias(): Promise<number> {
+  const dono = await idUsuario();
+  if (!dono) return 0;
+  return sincronizarPendencias(dono, async (dados) => {
+    // A sessão mudou no meio do envio: para e guarda o resto para o dono.
+    if ((await idUsuario()) !== dono) throw Object.assign(new Error('Sessão trocada'), { rede: true });
+    await inserirMovimentacao(dados);
+  });
+}
+
 /** Envia as movimentações criadas sem internet (uma sincronização por vez). */
 function sincronizar(): Promise<number> {
   if (!sincronizacao) {
-    sincronizacao = sincronizarPendencias(inserirMovimentacao)
+    sincronizacao = enviarPendencias()
       .catch(() => 0)
       .finally(() => {
         sincronizacao = null;
@@ -142,7 +156,8 @@ async function mesclarPendencias(
   lista: Movimentacao[],
   filtro: FiltroMovimentacoes,
 ): Promise<Movimentacao[]> {
-  const pendencias = await lerPendencias();
+  const dono = await idUsuario();
+  const pendencias = dono ? await lerPendencias(dono) : [];
   if (pendencias.length === 0) return lista;
 
   const categorias = await listarCategorias().catch(() => [] as Categoria[]);
@@ -193,8 +208,9 @@ async function criarMovimentacaoServidor(dados: NovaMovimentacao): Promise<{ pen
     await inserirMovimentacao(dados);
     return { pendente: false };
   } catch (e) {
-    if (!ehErroDeRede(e)) throw e;
-    await adicionarPendencia(dados);
+    const dono = await idUsuario();
+    if (!ehErroDeRede(e) || !dono) throw e;
+    await adicionarPendencia(dados, dono);
     return { pendente: true };
   }
 }
@@ -516,6 +532,11 @@ async function escolherEEnviarFotoServidor(userId: string): Promise<string | nul
 
 /** Apaga arquivos, dados e o próprio usuário. Ação definitiva. */
 async function excluirMinhaContaServidor(userId: string): Promise<void> {
+  // Confere antes de apagar os arquivos: o banco recusa a exclusão sem um código recente.
+  const { data: confirmado, error: erroConfirmacao } = await supabase.rpc('confirmacao_recente');
+  falhar(erroConfirmacao);
+  if (!confirmado) throw new Error('A confirmação expirou. Peça um novo código.');
+
   for (const bucket of ['avatars', 'comprovantes']) {
     const { data } = await supabase.storage.from(bucket).list(userId, { limit: 1000 });
     if (data && data.length > 0) {

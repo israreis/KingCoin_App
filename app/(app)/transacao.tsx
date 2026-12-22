@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -41,6 +40,7 @@ import {
 } from '@/lib/comprovantes';
 import type { OrigemImagem } from '@/lib/comprovantes';
 import { confirmarExclusao, mostrarErro } from '@/lib/dialogos';
+import { ModalProtegido } from '@/lib/biometria';
 import { hojeISO, lerValor, numeroParaCampo, paraISO } from '@/lib/format';
 import { COR_TIPO, TEXTO_TIPO, useTema } from '@/lib/theme';
 import type { Categoria, Tipo } from '@/types';
@@ -394,7 +394,7 @@ export default function FormularioTransacao() {
       />
       {idMovimentacao ? <Botao texto="Excluir movimentação" variante="perigo" onPress={excluir} /> : null}
 
-      <Modal
+      <ModalProtegido
         visible={modalRecorrencia}
         transparent
         animationType="fade"
@@ -424,9 +424,9 @@ export default function FormularioTransacao() {
             <Botao texto="Cancelar" variante="contorno" onPress={cancelarRecorrencia} />
           </View>
         </KeyboardAvoidingView>
-      </Modal>
+      </ModalProtegido>
 
-      <Modal
+      <ModalProtegido
         visible={verComprovante}
         transparent
         animationType="fade"
@@ -437,7 +437,7 @@ export default function FormularioTransacao() {
             <Image source={{ uri: imagemAnexada }} style={estilos.imagemGrande} resizeMode="contain" />
           ) : null}
         </Pressable>
-      </Modal>
+      </ModalProtegido>
     </TelaFormulario>
   );
 }

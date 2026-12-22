@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { createElement, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ModalProtegido } from '@/lib/biometria';
 import { dataBR, isoParaData, paraISO } from '@/lib/format';
 import { useTema } from '@/lib/theme';
 
@@ -78,7 +79,7 @@ export function CampoData({
         <Text style={{ color: cores.texto, fontSize: 16 }}>{dataBR(value)}</Text>
       </Pressable>
 
-      <Modal visible={aberto} transparent animationType="slide" onRequestClose={() => setAberto(false)}>
+      <ModalProtegido visible={aberto} transparent animationType="slide" onRequestClose={() => setAberto(false)}>
         <View style={estilos.fundo}>
           <View style={[estilos.caixa, { backgroundColor: cores.card }]}>
             <DateTimePicker
@@ -102,7 +103,7 @@ export function CampoData({
             <Botao texto="Cancelar" variante="contorno" onPress={() => setAberto(false)} />
           </View>
         </View>
-      </Modal>
+      </ModalProtegido>
     </View>
   );
 }
