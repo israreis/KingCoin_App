@@ -41,3 +41,19 @@ export const supabase = createClient(
     },
   },
 );
+
+/**
+ * Cliente só em memória, para a recuperação de senha: validar o código abre uma sessão, e nela o
+ * app não pode entrar antes de a senha nova ser gravada. Quem desiste no meio continua deslogado.
+ */
+export function criarClienteTemporario() {
+  return createClient(url || 'https://placeholder.supabase.co', anonKey || 'placeholder-key', {
+    auth: {
+      flowType: 'pkce',
+      storageKey: 'kingcoin-recuperacao',
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+}

@@ -70,8 +70,8 @@ Leitura técnica de cada funcionalidade, para orientar onde testar com mais cuid
 | AUT-05 | Login válido | E-mail e senha corretos | Abre a Carteira com "Olá, nome" | | |
 | AUT-06 | Login inválido | Senha errada | "E-mail ou senha incorretos" | | |
 | AUT-07 | Campos vazios | Entrar sem preencher | "Informe e-mail e senha" | | |
-| AUT-08 | Recuperar senha | Esqueci minha senha → e-mail → Enviar código → digitar código e nova senha | Senha alterada e entra no app | | |
-| AUT-09 | Código inválido | Recuperar senha com código errado | "Código inválido ou expirado" | | |
+| AUT-08 | Recuperar senha | Esqueci minha senha → e-mail → Enviar código → validar o código → nova senha e confirmação → Redefinir | Os campos de senha só aparecem depois do código válido; ao salvar, entra no app | | |
+| AUT-09 | Código inválido | Recuperar senha com código errado | "Código inválido ou expirado"; não avança para a nova senha | | |
 | AUT-10 | Sessão persistente | Logar, fechar o app por completo e abrir de novo | Continua logado | | |
 | AUT-11 | Sair | Conta → Sair → confirmar | Volta para o login; dados não aparecem ao reabrir | | |
 | AUT-12 | Login com Google | Continuar com Google → escolher conta | Entra no app com o nome da conta Google | | |
