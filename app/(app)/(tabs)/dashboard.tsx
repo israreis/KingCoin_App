@@ -110,7 +110,7 @@ export default function Dashboard() {
       {dados && mensal ? (
         <>
           <View style={{ gap: 14 }}>
-          <Secao titulo="Insights do mês" />
+          <Secao titulo="Insights do mês atual" />
           <Cartao>
             {dados.insights.temDespesas || dados.insights.receitasMes > 0 ? (
               <>
