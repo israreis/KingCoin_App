@@ -226,6 +226,8 @@ $$;
 
 revoke all on function public.excluir_minha_conta() from public, anon;
 grant execute on function public.excluir_minha_conta() to authenticated;
+-- Por padrão o Postgres libera a execução para todos, inclusive quem não entrou na conta.
+revoke all on function public.gerar_recorrencias(date) from public, anon;
 grant execute on function public.gerar_recorrencias(date) to authenticated;
 
 -- ---------------------------------------------------------------------------
