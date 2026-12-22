@@ -17,7 +17,7 @@ import {
 } from '@/lib/api';
 import { confirmarExclusao, mostrarErro } from '@/lib/dialogos';
 import { useAuth } from '@/lib/auth';
-import { moeda, paraISO } from '@/lib/format';
+import { moeda } from '@/lib/format';
 import { calcularPeriodo, mesAtual, somarMeses, textoMes } from '@/lib/periodos';
 import { gastosPorCategoria, resumo, statusOrcamento, totaisPorTipo } from '@/lib/saldos';
 import type { Resumo } from '@/lib/saldos';
@@ -29,8 +29,6 @@ import { useDica } from '@/lib/dicas';
 import { chaveAvisoOrcamento, useAvisosOcultos } from '@/lib/avisosOcultos';
 
 const TRANSACOES_DO_MES = 10;
-const ULTIMAS_TRANSACOES = 5;
-const DIAS_ULTIMAS = 30;
 
 function Variacao({ dados, rotulo }: { dados: Resumo; rotulo: string }) {
   const { cores } = useTema();
@@ -60,13 +58,9 @@ export default function Carteira() {
     // Lança as recorrências vencidas por trás; se criar algo, a tela se atualiza sozinha.
     gerarRecorrenciasPorTras();
 
-    const limite = new Date();
-    limite.setDate(limite.getDate() - DIAS_ULTIMAS);
-
-    const [doMes, doAnterior, ultimas, metas, orcamentos] = await Promise.all([
+    const [doMes, doAnterior, metas, orcamentos] = await Promise.all([
       listarMovimentacoesDoMes(mes),
       listarMovimentacoesDoMes(somarMeses(mes, -1)),
-      listarMovimentacoes({ inicio: paraISO(limite), limite: ULTIMAS_TRANSACOES }),
       listarMetas(),
       listarOrcamentos(),
     ]);
@@ -93,7 +87,6 @@ export default function Carteira() {
       previsto: mes > mesAtual(),
       doMes: doMes.slice(0, TRANSACOES_DO_MES),
       alertasOrcamento,
-      ultimas,
       metas,
       totais: totaisAtual,
       saldo: resumo(
@@ -218,43 +211,27 @@ export default function Carteira() {
           </View>
 
           <View style={estilos.coluna}>
-          <Secao titulo="Últimas movimentações" />
-          {dados.ultimas.length === 0 ? (
-            <Vazio texto="Nenhuma movimentação nos últimos 30 dias." />
+          <Secao titulo={`${dados.previsto ? 'Movimentações previstas' : 'Últimas movimentações'} · ${textoMes(dados.mes)}`} />
+          {dados.doMes.length === 0 ? (
+            <Vazio texto="Nenhuma movimentação neste mês." />
           ) : (
             <>
-              {dica.mostrar ? (
+              {dica.mostrar && !dados.previsto ? (
                 <Text style={{ color: cores.suave, fontSize: 13 }}>
                   Dica: deslize um item para a esquerda para editar ou excluir.
                 </Text>
               ) : null}
-              {dados.ultimas.map((mov, indice) => (
+              {dados.doMes.map((mov, indice) => (
                 <TransacaoDeslizavel
                   key={mov.id}
                   mov={mov}
                   onEditar={() => editar(mov.id)}
                   onExcluir={() => excluir(mov.id)}
-                  dica={dica.mostrar && indice === 0}
+                  dica={dica.mostrar && !dados.previsto && indice === 0}
                   onDicaConcluida={dica.concluir}
                 />
               ))}
             </>
-          )}
-
-          </View>
-          <View style={estilos.coluna}>
-          <Secao titulo={`Movimentações${dados.previsto ? ' previstas' : ''} · ${textoMes(dados.mes)}`} />
-          {dados.doMes.length === 0 ? (
-            <Vazio texto="Nenhuma movimentação neste mês." />
-          ) : (
-            dados.doMes.map((mov) => (
-              <TransacaoDeslizavel
-                key={mov.id}
-                mov={mov}
-                onEditar={() => editar(mov.id)}
-                onExcluir={() => excluir(mov.id)}
-              />
-            ))
           )}
 
           </View>
@@ -275,7 +252,7 @@ export default function Carteira() {
                 key={meta.id}
                 meta={meta}
                 onAlterada={atualizar}
-                dica={dica.mostrar && dados.ultimas.length === 0 && indice === 0}
+                dica={dica.mostrar && dados.doMes.length === 0 && indice === 0}
                 onDicaConcluida={dica.concluir}
               />
             ))
