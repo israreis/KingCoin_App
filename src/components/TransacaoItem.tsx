@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { dataBR, moeda } from '@/lib/format';
@@ -75,6 +76,12 @@ export function TransacaoItem({
             <Text style={{ color: cores.suave, fontSize: 11 }}>Aguardando envio</Text>
           </View>
         ) : null}
+        {mov.recorrencia_id ? (
+          <View style={estilos.pendente}>
+            <Ionicons name="time-outline" size={12} color={cores.suave} />
+            <Text style={{ color: cores.suave, fontSize: 11 }}>Prevista</Text>
+          </View>
+        ) : null}
       </View>
       {acoes ? <View style={[estilos.divisor, { backgroundColor: cores.borda }]} /> : null}
       {acoes}
@@ -83,7 +90,8 @@ export function TransacaoItem({
 }
 
 /**
- * Item da lista com editar/excluir (itens pendentes não podem ser alterados).
+ * Item da lista com editar/excluir (itens pendentes não podem ser alterados;
+ * os previstos abrem a recorrência que vai gerá-los).
  * No celular: deslize para a esquerda. Na web: botões dentro do cartão.
  */
 export function TransacaoDeslizavel({
@@ -99,7 +107,14 @@ export function TransacaoDeslizavel({
   dica?: boolean;
   onDicaConcluida?: () => void;
 }) {
+  const router = useRouter();
   if (mov.pendente) return <TransacaoItem mov={mov} />;
+  if (mov.recorrencia_id) {
+    const id = String(mov.recorrencia_id);
+    return (
+      <TransacaoItem mov={mov} onPress={() => router.push({ pathname: '/recorrencia', params: { id } })} />
+    );
+  }
 
   if (Platform.OS !== 'web') {
     return (

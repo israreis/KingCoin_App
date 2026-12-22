@@ -3,20 +3,22 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { BarraMeses } from '@/components/BarraMeses';
 import { MetaDeslizavel } from '@/components/MetaCartao';
 import { TransacaoDeslizavel } from '@/components/TransacaoItem';
-import { Botao, Cartao, Carregando, Chips, Grade, MensagemErro, Secao, Tela, Vazio } from '@/components/ui';
+import { Botao, Cartao, Carregando, Grade, MensagemErro, Secao, Tela, Vazio } from '@/components/ui';
 import {
   excluirMovimentacao,
   gerarRecorrenciasPorTras,
   listarMetas,
   listarMovimentacoes,
+  listarMovimentacoesDoMes,
   listarOrcamentos,
 } from '@/lib/api';
 import { confirmarExclusao, mostrarErro } from '@/lib/dialogos';
 import { useAuth } from '@/lib/auth';
 import { moeda, paraISO } from '@/lib/format';
-import { PERIODOS, PERIODO_PADRAO, calcularPeriodo, periodoAnterior, textoPeriodo } from '@/lib/periodos';
+import { calcularPeriodo, mesAtual, somarMeses, textoMes } from '@/lib/periodos';
 import { gastosPorCategoria, resumo, statusOrcamento, totaisPorTipo } from '@/lib/saldos';
 import type { Resumo } from '@/lib/saldos';
 import { COR_TIPO, useTema } from '@/lib/theme';
@@ -25,9 +27,8 @@ import { vidro } from '@/components/vidro';
 import { useDados } from '@/lib/useDados';
 import { useDica } from '@/lib/dicas';
 import { chaveAvisoOrcamento, useAvisosOcultos } from '@/lib/avisosOcultos';
-import type { PeriodoId } from '@/types';
 
-const TRANSACOES_DO_PERIODO = 10;
+const TRANSACOES_DO_MES = 10;
 const ULTIMAS_TRANSACOES = 5;
 const DIAS_ULTIMAS = 30;
 
@@ -53,47 +54,44 @@ export default function Carteira() {
   const dica = useDica('carteira');
   const avisos = useAvisosOcultos();
   const desktop = useDesktop();
-  const [periodo, setPeriodo] = useState<PeriodoId>(PERIODO_PADRAO);
+  const [mes, setMes] = useState(() => mesAtual());
 
   const { dados, carregando, atualizando, erro, atualizar } = useDados(async () => {
     // Lança as recorrências vencidas por trás; se criar algo, a tela se atualiza sozinha.
     gerarRecorrenciasPorTras();
 
-    const atual = calcularPeriodo(periodo);
-    const anterior = calcularPeriodo(periodoAnterior(periodo));
     const limite = new Date();
     limite.setDate(limite.getDate() - DIAS_ULTIMAS);
 
-    const [doPeriodo, doAnterior, ultimas, metas, orcamentos] = await Promise.all([
-      listarMovimentacoes({ inicio: atual.inicio, fim: atual.fim }),
-      listarMovimentacoes({ inicio: anterior.inicio, fim: anterior.fim }),
+    const [doMes, doAnterior, ultimas, metas, orcamentos] = await Promise.all([
+      listarMovimentacoesDoMes(mes),
+      listarMovimentacoesDoMes(somarMeses(mes, -1)),
       listarMovimentacoes({ inicio: paraISO(limite), limite: ULTIMAS_TRANSACOES }),
       listarMetas(),
       listarOrcamentos(),
     ]);
 
-    const mes = calcularPeriodo('este_mes');
-    const movsMes =
-      periodo === 'este_mes'
-        ? doPeriodo
-        : await listarMovimentacoes({ inicio: mes.inicio, fim: mes.fim });
-    const gastos = gastosPorCategoria(movsMes);
+    // O aviso de orçamento é sempre do mês de hoje, qualquer que seja o mês escolhido.
+    const esteMes = calcularPeriodo('este_mes');
+    const gastos = gastosPorCategoria(await listarMovimentacoes(esteMes));
     const alertasOrcamento = orcamentos
       .map((o) => {
         const status = statusOrcamento(gastos.get(o.categoria_id) ?? 0, o.valor_limite);
         return {
           nome: o.categorias.nome,
           ...status,
-          chave: chaveAvisoOrcamento(o.id, status.nivel, mes.inicio.slice(0, 7)),
+          chave: chaveAvisoOrcamento(o.id, status.nivel, esteMes.inicio.slice(0, 7)),
         };
       })
       .filter((o) => o.nivel !== 'ok');
 
-    const totaisAtual = totaisPorTipo(doPeriodo);
+    const totaisAtual = totaisPorTipo(doMes);
     const totaisAnterior = totaisPorTipo(doAnterior);
 
     return {
-      doPeriodo: doPeriodo.slice(0, TRANSACOES_DO_PERIODO),
+      mes,
+      previsto: mes > mesAtual(),
+      doMes: doMes.slice(0, TRANSACOES_DO_MES),
       alertasOrcamento,
       ultimas,
       metas,
@@ -104,7 +102,7 @@ export default function Carteira() {
       ),
       investimentos: resumo(totaisAtual.economia, totaisAnterior.economia),
     };
-  }, [periodo]);
+  }, [mes]);
 
   const nome = (session?.user.user_metadata?.nome as string | undefined)?.split(' ')[0];
   const editar = (id: number) => router.push({ pathname: '/transacao', params: { id: String(id) } });
@@ -127,11 +125,7 @@ export default function Carteira() {
       atualizando={atualizando}
       onAtualizar={atualizar}
     >
-      <Chips
-        opcoes={PERIODOS.map((p) => ({ id: p.id, texto: p.texto }))}
-        valor={periodo}
-        onChange={setPeriodo}
-      />
+      <BarraMeses valor={mes} onChange={setMes} />
 
       {erro ? <MensagemErro texto={erro} /> : null}
       {carregando && !dados ? <Carregando /> : null}
@@ -140,14 +134,16 @@ export default function Carteira() {
         <>
           <Grade minimo={220} igualar>
           <Cartao estilo={desktop ? estilos.resumo : undefined}>
-            <Text style={{ color: cores.suave, fontWeight: '600' }}>Saldo · {textoPeriodo(periodo)}</Text>
+            <Text style={{ color: cores.suave, fontWeight: '600' }}>
+              {dados.previsto ? 'Saldo previsto' : 'Saldo'} · {textoMes(dados.mes)}
+            </Text>
             <Text style={[estilos.valorGrande, { color: cores.texto }]}>{moeda(dados.saldo.valor)}</Text>
-            <Variacao dados={dados.saldo} rotulo="vs. período anterior" />
+            <Variacao dados={dados.saldo} rotulo="vs. mês anterior" />
           </Cartao>
 
           {desktop ? (
             <Cartao estilo={estilos.resumo}>
-              <Text style={{ color: cores.suave, fontSize: 12, fontWeight: '600' }}>Receitas</Text>
+              <Text style={{ color: cores.suave, fontSize: 12, fontWeight: '600' }}>{dados.previsto ? 'Receitas previstas' : 'Receitas'}</Text>
               <Text style={{ color: COR_TIPO.RECEITA, fontSize: 17, fontWeight: '700' }}>
                 {moeda(dados.totais.receitas)}
               </Text>
@@ -155,13 +151,13 @@ export default function Carteira() {
           ) : (
             <View style={estilos.linha}>
               <Cartao estilo={estilos.metade}>
-                <Text style={{ color: cores.suave, fontSize: 12, fontWeight: '600' }}>Receitas</Text>
+                <Text style={{ color: cores.suave, fontSize: 12, fontWeight: '600' }}>{dados.previsto ? 'Receitas previstas' : 'Receitas'}</Text>
                 <Text style={{ color: COR_TIPO.RECEITA, fontSize: 17, fontWeight: '700' }}>
                   {moeda(dados.totais.receitas)}
                 </Text>
               </Cartao>
               <Cartao estilo={estilos.metade}>
-                <Text style={{ color: cores.suave, fontSize: 12, fontWeight: '600' }}>Despesas</Text>
+                <Text style={{ color: cores.suave, fontSize: 12, fontWeight: '600' }}>{dados.previsto ? 'Despesas previstas' : 'Despesas'}</Text>
                 <Text style={{ color: COR_TIPO.DESPESA, fontSize: 17, fontWeight: '700' }}>
                   {moeda(dados.totais.despesas)}
                 </Text>
@@ -170,7 +166,7 @@ export default function Carteira() {
           )}
           {desktop ? (
             <Cartao estilo={estilos.resumo}>
-              <Text style={{ color: cores.suave, fontSize: 12, fontWeight: '600' }}>Despesas</Text>
+              <Text style={{ color: cores.suave, fontSize: 12, fontWeight: '600' }}>{dados.previsto ? 'Despesas previstas' : 'Despesas'}</Text>
               <Text style={{ color: COR_TIPO.DESPESA, fontSize: 17, fontWeight: '700' }}>
                 {moeda(dados.totais.despesas)}
               </Text>
@@ -178,11 +174,13 @@ export default function Carteira() {
           ) : null}
 
           <Cartao estilo={desktop ? estilos.resumo : undefined}>
-            <Text style={{ color: cores.suave, fontWeight: '600' }}>Investimentos e economia</Text>
+            <Text style={{ color: cores.suave, fontWeight: '600' }}>
+              Investimentos e economia{dados.previsto ? ' previstos' : ''}
+            </Text>
             <Text style={[estilos.valorMedio, { color: COR_TIPO.ECONOMIA }]}>
               {moeda(dados.investimentos.valor)}
             </Text>
-            <Variacao dados={dados.investimentos} rotulo="vs. período anterior" />
+            <Variacao dados={dados.investimentos} rotulo="vs. mês anterior" />
           </Cartao>
           </Grade>
 
@@ -245,11 +243,11 @@ export default function Carteira() {
 
           </View>
           <View style={estilos.coluna}>
-          <Secao titulo={`Movimentações · ${textoPeriodo(periodo)}`} />
-          {dados.doPeriodo.length === 0 ? (
-            <Vazio texto="Nenhuma movimentação neste período." />
+          <Secao titulo={`Movimentações${dados.previsto ? ' previstas' : ''} · ${textoMes(dados.mes)}`} />
+          {dados.doMes.length === 0 ? (
+            <Vazio texto="Nenhuma movimentação neste mês." />
           ) : (
-            dados.doPeriodo.map((mov) => (
+            dados.doMes.map((mov) => (
               <TransacaoDeslizavel
                 key={mov.id}
                 mov={mov}

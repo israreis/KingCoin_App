@@ -12,6 +12,7 @@ App de controle financeiro pessoal para **iPhone, Android e navegador**, a parti
 ## Funcionalidades
 
 - Movimentações (receitas, despesas e economia) com busca, filtros e comprovante em foto
+- Navegação por mês, com previsão dos meses futuros a partir das recorrências
 - Movimentações recorrentes, orçamentos por categoria e categorias personalizadas
 - Metas com aportes rápidos
 - Dashboard com insights do mês e gráficos

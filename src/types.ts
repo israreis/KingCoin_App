@@ -20,6 +20,8 @@ export type Movimentacao = {
   categorias: Categoria;
   /** Criada sem internet e ainda não enviada ao servidor. */
   pendente?: boolean;
+  /** Só nas previstas (calculadas, não gravadas): a recorrência que vai gerar o lançamento. */
+  recorrencia_id?: number;
 };
 
 export type NovaMovimentacao = {

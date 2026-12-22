@@ -2,14 +2,15 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, RefreshControl, Text, View } from 'react-native';
 
+import { BarraMeses } from '@/components/BarraMeses';
 import { BotaoFlutuante, useBotaoFlutuante } from '@/components/BotaoFlutuante';
 import { TransacaoDeslizavel } from '@/components/TransacaoItem';
 import { CampoBusca, MODO_FECHAR_TECLADO, Carregando, Chips, MensagemErro, Tela, Vazio } from '@/components/ui';
-import { excluirMovimentacao, listarMovimentacoes } from '@/lib/api';
+import { excluirMovimentacao, listarMovimentacoes, listarMovimentacoesDoMes } from '@/lib/api';
 import { confirmarExclusao, mostrarErro } from '@/lib/dialogos';
 import { useBarraAbas } from '@/lib/barraAbas';
 import { normalizar } from '@/lib/format';
-import { PERIODOS, PERIODO_PADRAO, calcularPeriodo } from '@/lib/periodos';
+import { PERIODOS, calcularPeriodo, mesAtual } from '@/lib/periodos';
 import { COR_TIPO, TEXTO_TIPO, useTema } from '@/lib/theme';
 import { useDados } from '@/lib/useDados';
 import { useDica } from '@/lib/dicas';
@@ -28,16 +29,18 @@ export default function Transacoes() {
   const { cores } = useTema();
   const router = useRouter();
   const dica = useDica('movimentacoes');
-  const [periodo, setPeriodo] = useState<PeriodoId>(PERIODO_PADRAO);
+  const [mes, setMes] = useState(() => mesAtual());
+  // Vale um por vez: com um período do menu escolhido, o mês fica desmarcado.
+  const [periodo, setPeriodo] = useState<PeriodoId | null>(null);
   const [tipo, setTipo] = useState<FiltroTipo>('TODOS');
   const [busca, setBusca] = useState('');
   const { aoRolar } = useBarraAbas();
   const botao = useBotaoFlutuante();
 
-  const { dados, carregando, atualizando, erro, atualizar } = useDados(() => {
-    const { inicio, fim } = calcularPeriodo(periodo);
-    return listarMovimentacoes({ inicio, fim });
-  }, [periodo]);
+  const { dados, carregando, atualizando, erro, atualizar } = useDados(
+    () => (periodo ? listarMovimentacoes(calcularPeriodo(periodo)) : listarMovimentacoesDoMes(mes)),
+    [periodo, mes],
+  );
 
   const filtradas = useMemo(() => {
     const termo = normalizar(busca.trim());
@@ -75,6 +78,14 @@ export default function Transacoes() {
         />
       }
     >
+      <BarraMeses
+        valor={mes}
+        marcado={!periodo}
+        onChange={(novo) => {
+          setMes(novo);
+          setPeriodo(null);
+        }}
+      />
       <Chips
         opcoes={PERIODOS.map((p) => ({ id: p.id, texto: p.texto }))}
         valor={periodo}

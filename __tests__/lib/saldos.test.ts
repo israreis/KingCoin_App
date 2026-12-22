@@ -5,12 +5,13 @@ import {
   insightsDoMes,
   progressoMeta,
   receitasDespesasPorMes,
+  recorrenciasPrevistas,
   resumo,
   statusOrcamento,
   totaisDoMesPorCategoria,
   totaisPorTipo,
 } from '@/lib/saldos';
-import type { Tipo } from '@/types';
+import type { Recorrencia, Tipo } from '@/types';
 
 type Mov = {
   valor: number;
@@ -262,3 +263,39 @@ describe('orçamentos', () => {
   });
 });
 
+
+describe('recorrenciasPrevistas', () => {
+  const hoje = new Date(2026, 11, 22);
+  const rec = (dados: Partial<Recorrencia> = {}): Recorrencia => ({
+    id: 7,
+    categoria_id: 4,
+    valor: 1500,
+    descricao: 'Aluguel',
+    dia_do_mes: 10,
+    inicio: '2026-01-01',
+    ativa: true,
+    categorias: { id: 4, nome: 'Aluguel', tipo: 'DESPESA', user_id: null },
+    ...dados,
+  });
+
+  it('projeta a recorrência em um mês futuro', () => {
+    expect(recorrenciasPrevistas([rec()], '2027-01', hoje)).toEqual([
+      expect.objectContaining({ data: '2027-01-10', valor: 1500, recorrencia_id: 7 }),
+    ]);
+  });
+
+  it('não prevê nada no mês atual nem nos passados', () => {
+    expect(recorrenciasPrevistas([rec({ dia_do_mes: 30 })], '2026-12', hoje)).toEqual([]);
+    expect(recorrenciasPrevistas([rec()], '2026-11', hoje)).toEqual([]);
+  });
+
+  it('dia 31 cai no último dia dos meses curtos', () => {
+    expect(recorrenciasPrevistas([rec({ dia_do_mes: 31 })], '2027-02', hoje)[0].data).toBe('2027-02-28');
+  });
+
+  it('ignora pausadas e respeita a data de início', () => {
+    expect(recorrenciasPrevistas([rec({ ativa: false })], '2027-01', hoje)).toEqual([]);
+    expect(recorrenciasPrevistas([rec({ inicio: '2027-01-11' })], '2027-01', hoje)).toEqual([]);
+    expect(recorrenciasPrevistas([rec({ inicio: '2027-01-10' })], '2027-01', hoje)).toHaveLength(1);
+  });
+});

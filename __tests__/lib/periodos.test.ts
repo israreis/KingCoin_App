@@ -1,5 +1,4 @@
-import { PERIODOS, calcularPeriodo, periodoAnterior, textoPeriodo } from '@/lib/periodos';
-import type { PeriodoId } from '@/types';
+import { PERIODOS, calcularPeriodo, intervaloMes, mesAtual, somarMeses, textoMes } from '@/lib/periodos';
 
 const dia = (ano: number, mes: number, d: number) => new Date(ano, mes - 1, d);
 
@@ -39,24 +38,20 @@ describe('calcularPeriodo', () => {
   });
 });
 
-describe('periodoAnterior', () => {
-  it.each<[PeriodoId, PeriodoId]>([
-    ['este_mes', 'ultimo_mes'],
-    ['ultimo_mes', 'ultimos_3_meses'],
-    ['ultimos_3_meses', 'ultimo_mes'],
-    ['este_ano', 'ultimo_mes'],
-  ])('%p compara com %p', (atual, anterior) => {
-    expect(periodoAnterior(atual)).toBe(anterior);
-  });
-});
-
-describe('textoPeriodo', () => {
-  it('traduz cada período', () => {
-    expect(textoPeriodo('este_ano')).toBe('Este ano');
-    expect(textoPeriodo('ultimos_3_meses')).toBe('Últimos 3 meses');
+describe('meses', () => {
+  it('soma e subtrai meses atravessando o ano', () => {
+    expect(mesAtual(dia(2026, 12, 31))).toBe('2026-12');
+    expect(somarMeses('2026-12', 1)).toBe('2027-01');
+    expect(somarMeses('2026-01', -3)).toBe('2025-10');
   });
 
-  it('usa "Este mês" para um id desconhecido', () => {
-    expect(textoPeriodo('qualquer' as PeriodoId)).toBe('Este mês');
+  it('o intervalo cobre o mês inteiro', () => {
+    expect(intervaloMes('2028-02')).toEqual({ inicio: '2028-02-01', fim: '2028-02-29' });
+    expect(intervaloMes('2026-12')).toEqual({ inicio: '2026-12-01', fim: '2026-12-31' });
+  });
+
+  it('mostra o ano só quando não é o atual', () => {
+    expect(textoMes('2026-11', dia(2026, 12, 22))).toBe('Nov');
+    expect(textoMes('2027-01', dia(2026, 12, 22))).toBe('Jan 27');
   });
 });

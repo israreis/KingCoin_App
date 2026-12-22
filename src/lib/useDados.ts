@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { assinarAtualizacoes, semCopias } from './offline';
 
@@ -19,14 +19,18 @@ export function useDados<T>(carregar: () => Promise<T>, deps: readonly unknown[]
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const executar = useCallback(carregar, deps);
+  // Ao trocar de mês ou filtro, a resposta atrasada da escolha anterior é descartada.
+  const atual = useRef(executar);
+  atual.current = executar;
 
   const buscar = useCallback(
     async (forcar = false) => {
       try {
         setErro(null);
-        setDados(await (forcar ? semCopias(executar) : executar()));
+        const novos = await (forcar ? semCopias(executar) : executar());
+        if (atual.current === executar) setDados(novos);
       } catch (e) {
-        setErro(e instanceof Error ? e.message : 'Não foi possível carregar os dados.');
+        if (atual.current === executar) setErro(e instanceof Error ? e.message : 'Não foi possível carregar os dados.');
       } finally {
         setCarregando(false);
         setAtualizando(false);

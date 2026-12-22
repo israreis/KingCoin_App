@@ -111,7 +111,8 @@ Leitura técnica de cada funcionalidade, para orientar onde testar com mais cuid
 |---|---|---|---|---|---|
 | CAR-01 | Saldo do mês | Lançar receita 1.000,00 e despesa 300,00 no mês | Saldo R$ 700,00; Receitas 1.000; Despesas 300 | | |
 | CAR-02 | Variação | Com dados no mês anterior, ver o percentual | Percentual coerente com (atual − anterior) / anterior | | |
-| CAR-03 | Filtro de período | Alternar Este mês, Último mês, 3 meses, Este ano | Valores e listas mudam conforme o período | | |
+| CAR-03 | Mês atual e passados | Escolher o mês anterior e usar as setas | Só o que foi lançado; o mês escolhido fica no centro | | |
+| CAR-08 | Mês futuro | Com uma recorrência ativa, escolher o mês seguinte | Saldo, receitas e despesas "previstos"; itens com a etiqueta Prevista abrem a recorrência | | |
 | CAR-04 | Investimentos | Lançar Economia 200,00 | Card de investimentos mostra R$ 200,00; saldo não muda | | |
 | CAR-05 | Puxar para atualizar | Arrastar a tela para baixo | Indicador gira e recarrega | | |
 | CAR-06 | Alerta de orçamento | Ter orçamento acima de 80% | Card "Orçamentos em atenção" aparece e leva à tela de orçamentos | | |

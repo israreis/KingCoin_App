@@ -1,6 +1,7 @@
-import type { Categoria, Meta, Tipo } from '@/types';
+import type { Categoria, Meta, Movimentacao, Recorrencia, Tipo } from '@/types';
 
 import { MESES_ABREV, isoParaData, normalizar, paraISO } from './format';
+import { intervaloMes, mesAtual } from './periodos';
 
 type ComTipo = { valor: number; categorias: Pick<Categoria, 'nome' | 'tipo'> };
 
@@ -245,6 +246,31 @@ export function insightsDoMes(
     categoriaTop,
     usouHistorico,
   };
+}
+
+/** Lançamentos que as recorrências ativas vão gerar em `mes` (AAAA-MM). Só prevê meses futuros. */
+export function recorrenciasPrevistas(
+  recorrencias: Recorrencia[],
+  mes: string,
+  hoje: Date = new Date(),
+): Movimentacao[] {
+  if (mes <= mesAtual(hoje)) return [];
+  const ultimoDia = Number(intervaloMes(mes).fim.slice(8));
+
+  return recorrencias.flatMap((r) => {
+    const data = `${mes}-${String(Math.min(r.dia_do_mes, ultimoDia)).padStart(2, '0')}`;
+    if (!r.ativa || data < r.inicio) return [];
+    return {
+      id: -r.id, // negativo para não repetir o id de uma movimentação gravada
+      data,
+      valor: r.valor,
+      descricao: r.descricao,
+      categoria_id: r.categoria_id,
+      comprovante_path: null,
+      categorias: r.categorias,
+      recorrencia_id: r.id,
+    };
+  });
 }
 
 // --- Orçamentos -----------------------------------------------------

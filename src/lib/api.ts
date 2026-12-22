@@ -26,7 +26,8 @@ import {
   lerSessaoSalva,
   sincronizarPendencias,
 } from './offline';
-import { calcularPeriodo } from './periodos';
+import { calcularPeriodo, intervaloMes, mesAtual } from './periodos';
+import { recorrenciasPrevistas } from './saldos';
 import { supabase } from './supabase';
 
 /**
@@ -399,6 +400,14 @@ async function editarRecorrenciaServidor(id: number, dados: NovaRecorrencia): Pr
 async function excluirRecorrenciaServidor(id: number): Promise<void> {
   const { error } = await supabase.from('recorrencias').delete().eq('id', id);
   falhar(error);
+}
+
+/** Movimentações do mês (AAAA-MM). Em meses futuros, inclui as recorrências previstas. */
+export async function listarMovimentacoesDoMes(mes: string): Promise<Movimentacao[]> {
+  const movs = await listarMovimentacoes(intervaloMes(mes));
+  if (mes <= mesAtual()) return movs;
+  const previstas = recorrenciasPrevistas(await listarRecorrencias(), mes);
+  return [...movs, ...previstas].sort((a, b) => b.data.localeCompare(a.data));
 }
 
 /** Lança as recorrências vencidas. Devolve quantas movimentações foram criadas. */
