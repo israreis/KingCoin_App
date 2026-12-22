@@ -12,7 +12,6 @@ const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function traduzir(mensagem: string): string {
   const m = mensagem.toLowerCase();
-  if (m.includes('already') || m.includes('registered')) return 'Este e-mail já está em uso por outra conta.';
   if (m.includes('security purposes') || m.includes('rate')) {
     return 'Aguarde alguns segundos antes de tentar de novo.';
   }
@@ -50,7 +49,9 @@ export default function AlterarEmail() {
     );
     setCarregando(false);
 
-    if (error) setErro(traduzir(error.message));
+    // E-mail de outra conta recebe a mesma resposta de um livre, para não revelar quem usa o app.
+    const emUso = /already|registered/i.test(error?.message ?? '');
+    if (error && !emUso) setErro(traduzir(error.message));
     else setEnviado(true);
   }
 
@@ -60,7 +61,7 @@ export default function AlterarEmail() {
         <Cartao>
           <Text style={{ color: cores.texto, fontSize: 17, fontWeight: '700' }}>Confirme o novo e-mail</Text>
           <Text style={{ color: cores.suave, lineHeight: 21 }}>
-            Enviamos um link de confirmação para {novo.trim()}. Se a confirmação dupla estiver ativa,
+            Se o endereço puder ser usado, {novo.trim()} receberá um link de confirmação. Se a confirmação dupla estiver ativa,
             você também receberá um link em {emailAtual}. O e-mail da conta só muda depois de
             confirmar.
           </Text>

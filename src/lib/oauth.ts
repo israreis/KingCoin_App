@@ -18,22 +18,18 @@ export function traduzirErroSocial(mensagem: string): string {
   return mensagem;
 }
 
-/** Lê access_token e refresh_token devolvidos pelo Supabase na URL de retorno. */
-async function salvarSessaoDaUrl(url: string) {
-  const parametros = url.includes('#') ? url.split('#')[1] : (url.split('?')[1] ?? '');
-  const valores = new URLSearchParams(parametros);
+/** Troca o código da URL de retorno pela sessão. Tokens prontos na URL nunca são aceitos. */
+export async function salvarSessaoDaUrl(url: string) {
+  const [semHash, hash = ''] = url.split('#');
+  const consulta = new URLSearchParams(semHash.split('?')[1] ?? '');
 
-  const erro = valores.get('error_description');
+  const erro = consulta.get('error_description') ?? new URLSearchParams(hash).get('error_description');
   if (erro) throw new Error(traduzirErroSocial(erro));
 
-  const accessToken = valores.get('access_token');
-  const refreshToken = valores.get('refresh_token');
-  if (!accessToken || !refreshToken) throw new Error('O login não foi concluído. Tente novamente.');
+  const codigo = consulta.get('code');
+  if (!codigo) throw new Error('O login não foi concluído. Tente novamente.');
 
-  const { error } = await supabase.auth.setSession({
-    access_token: accessToken,
-    refresh_token: refreshToken,
-  });
+  const { error } = await supabase.auth.exchangeCodeForSession(codigo);
   if (error) throw new Error(error.message);
 }
 

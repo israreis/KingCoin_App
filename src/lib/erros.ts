@@ -20,5 +20,7 @@ export function falhar(erro: { message: string; code?: string } | null): void {
   }
   if (erro.code === '23503') throw new Error('Este item está em uso e não pode ser excluído.');
   if (erro.code === '23505') throw new Error('Já existe um registro com esses dados.');
+  if (erro.code === '23514') throw new Error('Algum campo está fora do limite permitido.');
+  if (/maximum allowed size/i.test(erro.message)) throw new Error('A imagem é grande demais (limite de 10 MB).');
   throw new Error(erro.message);
 }

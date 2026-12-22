@@ -96,6 +96,56 @@ alter table public.movimentacoes drop column if exists conta_id;
 alter table public.recorrencias drop column if exists conta_id;
 drop table if exists public.contas;
 
+-- Limites de texto: sem eles, um usuário poderia encher o banco compartilhado.
+-- NOT VALID: vale para o que for gravado daqui em diante, sem travar por dados antigos.
+alter table public.profiles drop constraint if exists profiles_textos_curtos;
+alter table public.profiles add constraint profiles_textos_curtos check (
+  char_length(nome) <= 150 and char_length(sobrenome) <= 150
+  and char_length(telefone) <= 40 and char_length(foto_url) <= 1000
+) not valid;
+alter table public.categorias drop constraint if exists categorias_textos_curtos;
+alter table public.categorias add constraint categorias_textos_curtos
+  check (char_length(nome) <= 100) not valid;
+alter table public.movimentacoes drop constraint if exists movimentacoes_textos_curtos;
+alter table public.movimentacoes add constraint movimentacoes_textos_curtos
+  check (char_length(descricao) <= 500 and char_length(comprovante_path) <= 300) not valid;
+alter table public.metas drop constraint if exists metas_textos_curtos;
+alter table public.metas add constraint metas_textos_curtos
+  check (char_length(nome) <= 150) not valid;
+alter table public.recorrencias drop constraint if exists recorrencias_textos_curtos;
+alter table public.recorrencias add constraint recorrencias_textos_curtos
+  check (char_length(descricao) <= 500) not valid;
+
+-- Limite de linhas por usuário em cada tabela (o número vem do gatilho).
+create or replace function public.limitar_linhas()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  total bigint;
+begin
+  if auth.uid() is null then return null; end if; -- painel do Supabase
+  execute format('select count(*) from public.%I where user_id = $1', tg_table_name)
+    into total using auth.uid();
+  if total > tg_argv[0]::bigint then
+    raise exception 'Você atingiu o limite de registros desta lista.';
+  end if;
+  return null;
+end;
+$$;
+
+create or replace trigger limite_de_linhas after insert on public.movimentacoes
+  for each statement execute function public.limitar_linhas('50000');
+create or replace trigger limite_de_linhas after insert on public.categorias
+  for each statement execute function public.limitar_linhas('500');
+create or replace trigger limite_de_linhas after insert on public.metas
+  for each statement execute function public.limitar_linhas('500');
+create or replace trigger limite_de_linhas after insert on public.orcamentos
+  for each statement execute function public.limitar_linhas('500');
+create or replace trigger limite_de_linhas after insert on public.recorrencias
+  for each statement execute function public.limitar_linhas('500');
+
 -- ---------------------------------------------------------------------------
 -- Categorias padrão (as mesmas do KingCoin web)
 -- ---------------------------------------------------------------------------
@@ -142,12 +192,12 @@ begin
   insert into public.profiles (id, nome, sobrenome)
   values (
     new.id,
-    coalesce(
+    left(coalesce(
       new.raw_user_meta_data ->> 'nome',
       new.raw_user_meta_data ->> 'full_name',
       new.raw_user_meta_data ->> 'name'
-    ),
-    new.raw_user_meta_data ->> 'sobrenome'
+    ), 150),
+    left(new.raw_user_meta_data ->> 'sobrenome', 150)
   )
   on conflict (id) do nothing;
   return new;
@@ -177,6 +227,9 @@ declare
   dia_efetivo date;
   total integer := 0;
 begin
+  -- O fuso do aparelho adianta no máximo um dia em relação ao servidor.
+  p_hoje := least(p_hoje, current_date + 1);
+
   for r in
     select * from public.recorrencias
     where user_id = auth.uid() and ativa
@@ -273,10 +326,35 @@ create policy "categorias: apagar próprias"
   on public.categorias for delete to authenticated
   using (user_id = auth.uid());
 
+-- true se a categoria é padrão ou do próprio usuário. As chaves estrangeiras ignoram o RLS:
+-- sem esta checagem, dava para usar a categoria de outra pessoa e impedir que ela a apagasse.
+create or replace function public.categoria_permitida(p_categoria integer)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.categorias c
+    where c.id = p_categoria and (c.user_id is null or c.user_id = auth.uid())
+  );
+$$;
+
+-- Linhas antigas presas à categoria de outra pessoa passam para uma categoria padrão do mesmo tipo.
+update public.movimentacoes m
+set categoria_id = (select min(p.id) from public.categorias p where p.user_id is null and p.tipo = c.tipo)
+from public.categorias c
+where c.id = m.categoria_id and c.user_id <> m.user_id;
+update public.recorrencias r
+set categoria_id = (select min(p.id) from public.categorias p where p.user_id is null and p.tipo = c.tipo)
+from public.categorias c
+where c.id = r.categoria_id and c.user_id <> r.user_id;
+
 drop policy if exists "movimentacoes: acesso do dono" on public.movimentacoes;
 create policy "movimentacoes: acesso do dono"
   on public.movimentacoes for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid() and public.categoria_permitida(categoria_id));
 
 drop policy if exists "metas: acesso do dono" on public.metas;
 create policy "metas: acesso do dono"
@@ -286,12 +364,14 @@ create policy "metas: acesso do dono"
 drop policy if exists "orcamentos: acesso do dono" on public.orcamentos;
 create policy "orcamentos: acesso do dono"
   on public.orcamentos for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid() and public.categoria_permitida(categoria_id));
 
 drop policy if exists "recorrencias: acesso do dono" on public.recorrencias;
 create policy "recorrencias: acesso do dono"
   on public.recorrencias for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid() and public.categoria_permitida(categoria_id));
 
 -- ---------------------------------------------------------------------------
 -- Storage
@@ -310,6 +390,28 @@ insert into storage.buckets (id, name, public)
 values ('comprovantes', 'comprovantes', false)
 on conflict (id) do nothing;
 
+-- Só imagens, com tamanho máximo por arquivo.
+update storage.buckets
+set file_size_limit = 10485760, -- 10 MB
+    allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp']
+where id in ('avatars', 'comprovantes');
+
+-- Quantidade de arquivos por usuário. SECURITY DEFINER porque uma regra de storage.objects
+-- não pode consultar a própria tabela.
+create or replace function public.cabe_mais_arquivo(p_bucket text, p_limite integer)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*) < p_limite
+  from storage.objects o
+  where o.bucket_id = p_bucket and o.name like auth.uid()::text || '/%';
+$$;
+revoke all on function public.cabe_mais_arquivo(text, integer) from public, anon;
+grant execute on function public.cabe_mais_arquivo(text, integer) to authenticated;
+
 drop policy if exists "avatars: leitura pública"         on storage.objects;
 drop policy if exists "avatars: ler a própria"           on storage.objects;
 drop policy if exists "avatars: enviar na própria pasta" on storage.objects;
@@ -322,7 +424,10 @@ create policy "avatars: ler a própria"
 
 create policy "avatars: enviar na própria pasta"
   on storage.objects for insert to authenticated
-  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+  with check (
+    bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text
+    and public.cabe_mais_arquivo('avatars', 50)
+  );
 
 create policy "avatars: trocar na própria pasta"
   on storage.objects for update to authenticated
@@ -343,7 +448,10 @@ create policy "comprovantes: ler os próprios"
 
 create policy "comprovantes: enviar na pasta"
   on storage.objects for insert to authenticated
-  with check (bucket_id = 'comprovantes' and (storage.foldername(name))[1] = auth.uid()::text);
+  with check (
+    bucket_id = 'comprovantes' and (storage.foldername(name))[1] = auth.uid()::text
+    and public.cabe_mais_arquivo('comprovantes', 1000)
+  );
 
 create policy "comprovantes: trocar na pasta"
   on storage.objects for update to authenticated

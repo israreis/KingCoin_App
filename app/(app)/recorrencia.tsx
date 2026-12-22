@@ -164,6 +164,7 @@ export default function FormularioRecorrencia() {
         rotulo="Descrição (opcional)"
         value={descricao}
         onChangeText={setDescricao}
+        maxLength={200}
         autoCapitalize="sentences"
         placeholder="Ex.: Aluguel"
       />

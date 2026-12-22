@@ -36,7 +36,7 @@ Leitura técnica de cada funcionalidade, para orientar onde testar com mais cuid
 | # | Funcionalidade | Situação | Riscos e limitações conhecidas | Prioridade |
 |---|---|---|---|---|
 | 1 | Cadastro, login e recuperação de senha | Implementado | Depende da configuração de e-mail do Supabase (confirmação e template com `{{ .Token }}`) | Alta |
-| 2 | Login com Google | Implementado | Exige Client ID e Redirect URLs no Supabase; no Expo Go o retorno usa `exp://` | Média |
+| 2 | Login com Google | Implementado | Exige Client ID e Redirect URLs no Supabase; no Expo Go o retorno usa `exp://`, liberado só num projeto Supabase de desenvolvimento | Média |
 | 3 | Login com Apple | Implementado | Só iPhone, exige conta Apple Developer e development build | Baixa |
 | 4 | Biometria | Implementado | Bloqueia após 30 s em segundo plano; no Expo Go o pedido de Face ID mostra "Expo Go" | Média |
 | 5 | Carteira (saldo, variação, alertas) | Implementado | Variação usa a mesma regra do site; comparar com valores esperados à mão | Alta |
@@ -66,7 +66,7 @@ Leitura técnica de cada funcionalidade, para orientar onde testar com mais cuid
 | AUT-01 | Cadastro válido | Criar conta → nome, e-mail novo, senha 6+ e confirmação iguais → Cadastrar | Entra no app (ou aviso de confirmar e-mail, se a confirmação estiver ligada) | | |
 | AUT-02 | Senhas diferentes | Cadastro com confirmação diferente | Mensagem "As senhas não coincidem" | | |
 | AUT-03 | Senha curta | Senha com 5 caracteres | Mensagem de no mínimo 6 caracteres | | |
-| AUT-04 | E-mail já cadastrado | Cadastrar e-mail do Usuário A de novo | Mensagem "Este e-mail já está cadastrado" | | |
+| AUT-04 | E-mail já cadastrado | Cadastrar e-mail do Usuário A de novo | Mesmo aviso de um e-mail novo ("Confirme seu e-mail"), sem revelar que a conta existe | | |
 | AUT-05 | Login válido | E-mail e senha corretos | Abre a Carteira com "Olá, nome" | | |
 | AUT-06 | Login inválido | Senha errada | "E-mail ou senha incorretos" | | |
 | AUT-07 | Campos vazios | Entrar sem preencher | "Informe e-mail e senha" | | |
@@ -192,7 +192,7 @@ Leitura técnica de cada funcionalidade, para orientar onde testar com mais cuid
 | CTA-04 | Editar dados | Editar dados → nome, sobrenome, telefone → Salvar | Volta à Conta com os dados novos; saudação da Carteira atualizada | | |
 | CTA-05 | Máscara de telefone | Digitar 11987654321 | Campo mostra (11) 98765-4321 | | |
 | CTA-06 | Alterar e-mail | Segurança → Alterar e-mail → novo e-mail duas vezes → Enviar | Mensagem de confirmação; após clicar no link, o novo e-mail aparece | | |
-| CTA-07 | E-mail em uso | Tentar o e-mail de outra conta | "Este e-mail já está em uso" | | |
+| CTA-07 | E-mail em uso | Tentar o e-mail de outra conta | Mesma tela de confirmação de um e-mail livre; o e-mail da conta não muda | | |
 | CTA-02 | Foto de perfil | Tocar na foto → escolher imagem | Foto aparece e persiste após reabrir | | |
 | SEN-01 | Alterar senha | Conta → Alterar senha → Enviar código → código do e-mail + nova senha | Senha alterada; login funciona com a nova | | |
 | SEN-02 | Código errado | Digitar código inválido | "Código inválido ou expirado" | | |

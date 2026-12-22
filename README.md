@@ -34,7 +34,7 @@ App de controle financeiro pessoal para **iPhone, Android e navegador**, a parti
 1. Crie um projeto e abra **SQL Editor > New query**.
 2. Cole e execute o arquivo [`supabase/schema.sql`](supabase/schema.sql) inteiro. Ele cria tabelas, regras de segurança, funções e buckets, e pode ser executado de novo sempre que o arquivo mudar.
 3. Em **Authentication > Providers > Email**:
-   - **Confirm email**: desative para testar sem confirmar cada cadastro (opcional).
+   - **Confirm email**: deixe **ativado** em qualquer projeto publicado. Desligado, alguém pode cadastrar o e-mail de outra pessoa e continuar com acesso quando ela entrar com o Google. Só desative num projeto separado, de testes.
    - **Secure password change** e **Secure email change**: ative.
    - **Minimum password length** = 8 e **Password requirements** com maiúsculas e símbolos.
 4. Configure o envio de e-mails e mostre o código nos modelos. O Supabase só deixa editar os modelos com **SMTP próprio**:
@@ -46,6 +46,7 @@ App de controle financeiro pessoal para **iPhone, Android e navegador**, a parti
    <p>Use este código no KingCoin: <b style="font-size:24px;letter-spacing:4px">{{ .Token }}</b></p>
    <p>Ele vale por pouco tempo e só pode ser usado uma vez.</p>
    ```
+   - Em **Authentication > Rate Limits**, mantenha baixo o limite de e-mails por hora: todos os códigos saem da mesma conta, e quem abusar dela bloqueia a recuperação de senha dos demais. O app ainda não usa CAPTCHA; não ative *CAPTCHA protection* antes de ele enviar o `captchaToken`, ou o login para de funcionar.
 5. Copie a **Project URL** e a chave **anon / publishable** em **Project Settings > API**.
 
 Login com Google (opcional):
@@ -56,7 +57,7 @@ Login com Google (opcional):
    - *Origens JavaScript autorizadas*: o endereço do site (ex.: `https://kingcoin-nine.vercel.app`) e `http://localhost:8081`.
    - *URIs de redirecionamento autorizados*: **só** o callback do Supabase, `https://SEU-PROJETO.supabase.co/auth/v1/callback` (quem recebe a resposta do Google é o Supabase, não o site).
 4. No Supabase, em **Authentication > Sign In / Providers > Google**, ative e cole o *Client ID* e o *Client Secret* (o secret nunca vai para o app nem para o repositório).
-5. Em **Authentication > URL Configuration**: **Site URL** = endereço do site; em **Redirect URLs**, `https://SEU-ENDERECO-WEB/**`, `http://localhost:8081/**`, `kingcoin://**` e `exp://**` (o `/**` é obrigatório: o retorno na web passa por `/auth/callback`).
+5. Em **Authentication > URL Configuration**: **Site URL** = endereço do site; em **Redirect URLs**, `https://SEU-ENDERECO-WEB/**` e `kingcoin://**` (o `/**` é obrigatório: o retorno na web passa por `/auth/callback`). **Não inclua `exp://**` no projeto publicado**: esse endereço aceita qualquer app aberto no Expo Go, que poderia receber a sessão de um usuário. Para testar o login com Google no Expo Go ou em `http://localhost:8081/**`, use um projeto Supabase separado, só de desenvolvimento.
 
 6. Para liberar o login a qualquer conta Google, em **Público-alvo** clique em **Publicar app** (exige página inicial, Política de Privacidade e Termos preenchidos em **Branding**; o KingCoin já tem as páginas em `/landing/privacidade.html` e `/landing/termos.html`). Com os escopos básicos a publicação vale na hora.
 7. **Verificação de marca (opcional, para o logo e o nome aparecerem na tela do Google):** verifique o domínio no [Google Search Console](https://search.google.com/search-console) como propriedade *Prefixo do URL*, com a mesma conta que é **Proprietária** do projeto no Google Cloud. O arquivo de verificação fica em `public/googleab7c6d15e38e0d9a.html` — **não apague**. Depois, em **Central de verificação**, envie para análise (leva alguns dias úteis; se acabou de verificar o domínio, espere 24 h antes de enviar).
@@ -89,7 +90,7 @@ npm run web          # abre no navegador em http://localhost:8081
 npm run build:web    # gera o site estático em dist/
 ```
 
-No Supabase, em **Authentication > URL Configuration**, adicione em **Redirect URLs** o endereço local (`http://localhost:8081/**`) e o endereço publicado (`https://SEU-ENDERECO-WEB/**`). Use o endereço publicado também como **Site URL**.
+No Supabase, em **Authentication > URL Configuration**, adicione em **Redirect URLs** o endereço publicado (`https://SEU-ENDERECO-WEB/**`); o endereço local (`http://localhost:8081/**`) fica só no projeto de desenvolvimento. Use o endereço publicado também como **Site URL**.
 
 Publicação gratuita (escolha um):
 

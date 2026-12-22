@@ -22,7 +22,6 @@ const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function traduzirErro(mensagem: string): string {
   const m = mensagem.toLowerCase();
-  if (m.includes('already registered')) return 'Este e-mail já está cadastrado.';
   if (m.includes('password')) return MENSAGEM_SENHA_FRACA;
   return mensagem;
 }
@@ -63,7 +62,9 @@ export default function Cadastro() {
     });
     setCarregando(false);
 
-    if (error) {
+    // E-mail já cadastrado recebe a mesma resposta de um novo, para não revelar quem usa o app.
+    const jaCadastrado = error?.message.toLowerCase().includes('already registered') ?? false;
+    if (error && !jaCadastrado) {
       setErro(traduzirErro(error.message));
       return;
     }
@@ -72,7 +73,7 @@ export default function Cadastro() {
     if (!data.session) {
       Alert.alert(
         'Confirme seu e-mail',
-        'Enviamos um link de confirmação. Depois de confirmar, volte e faça login.',
+        'Se o endereço puder ser usado, você receberá um link de confirmação. Depois de confirmar, volte e faça login. Se já tem conta, entre ou recupere a senha.',
       );
       router.replace('/login');
     }
@@ -92,6 +93,7 @@ export default function Cadastro() {
         rotulo="Nome"
         value={nome}
         onChangeText={setNome}
+        maxLength={60}
         autoCapitalize="words"
         autoComplete="given-name"
         obrigatorio
@@ -100,6 +102,7 @@ export default function Cadastro() {
         rotulo="Sobrenome"
         value={sobrenome}
         onChangeText={setSobrenome}
+        maxLength={80}
         autoCapitalize="words"
         autoComplete="family-name"
         obrigatorio

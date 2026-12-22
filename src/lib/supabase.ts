@@ -34,7 +34,9 @@ export const supabase = createClient(
       storage: AsyncStorage,
       autoRefreshToken: true,
       persistSession: true,
-      // Na web o login social volta para a própria página com a sessão na URL.
+      // PKCE: o retorno do login traz só um código, que vale apenas no aparelho que começou o login.
+      flowType: 'pkce',
+      // Na web o login social volta para a própria página com o código na URL.
       detectSessionInUrl: Platform.OS === 'web',
     },
   },

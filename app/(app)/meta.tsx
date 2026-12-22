@@ -89,6 +89,7 @@ export default function FormularioMeta() {
         rotulo="Nome da meta"
         value={nome}
         onChangeText={setNome}
+        maxLength={80}
         autoCapitalize="sentences"
         placeholder="Ex.: Viagem"
       />
