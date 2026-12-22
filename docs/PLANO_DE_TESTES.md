@@ -52,7 +52,7 @@ Leitura técnica de cada funcionalidade, para orientar onde testar com mais cuid
 | 16 | Relatórios PDF e Excel | Implementado | Depende do app de compartilhamento do aparelho | Média |
 | 17 | Lembretes (notificações) | Implementado | Notificações locais; no Expo Go Android há aviso sobre push (pode ignorar) **[A]** | Baixa |
 | 18 | Offline | Implementado | Só a criação de movimentações vai para a fila; editar/excluir exigem internet | Alta |
-| 19 | Alterar senha com código | Implementado | Requer template "Reauthentication" do Supabase (vem pronto) | Alta |
+| 19 | Alterar senha com código | Implementado | Requer o modelo "Magic link or OTP" mostrando o código (veja o README) | Alta |
 | 20 | Excluir conta | Implementado | Ação irreversível; testar só com usuário de teste | Alta |
 | 21 | Barra de navegação (dock) | Implementado | Desfoque real no iOS; no Android o vidro é semitransparente **[A]** | Média |
 | 22 | Teclado | Implementado | Barra "OK" só aparece no iOS em teclados numéricos | Alta |
@@ -194,8 +194,9 @@ Leitura técnica de cada funcionalidade, para orientar onde testar com mais cuid
 | CTA-06 | Alterar e-mail | Segurança → Alterar e-mail → novo e-mail duas vezes → Enviar | Mensagem de confirmação; após clicar no link, o novo e-mail aparece | | |
 | CTA-07 | E-mail em uso | Tentar o e-mail de outra conta | Mesma tela de confirmação de um e-mail livre; o e-mail da conta não muda | | |
 | CTA-02 | Foto de perfil | Tocar na foto → escolher imagem | Foto aparece e persiste após reabrir | | |
-| SEN-01 | Alterar senha | Conta → Alterar senha → Enviar código → código do e-mail + nova senha | Senha alterada; login funciona com a nova | | |
-| SEN-02 | Código errado | Digitar código inválido | "Código inválido ou expirado" | | |
+| SEN-01 | Alterar senha | Conta → Alterar senha → Enviar código → validar o código → senha atual, nova senha e confirmação → Salvar | Os campos de senha só aparecem depois do código válido; login funciona com a nova | | |
+| SEN-04 | Senha atual errada | Código válido e senha atual errada | "Senha atual incorreta"; a senha não muda | | |
+| SEN-02 | Código errado | Digitar código inválido | "Código inválido ou expirado"; não avança para a nova senha | | |
 | SEN-03 | Senhas diferentes | Nova senha e confirmação diferentes | Mensagem de erro, nada muda | | |
 | DEL-01 | Senha errada | Deletar minha conta → senha errada | "Senha incorreta"; conta continua | | |
 | DEL-02 | Excluir conta | Usuário de teste → senha correta → confirmar | Volta ao login; o e-mail pode ser cadastrado de novo | | |
